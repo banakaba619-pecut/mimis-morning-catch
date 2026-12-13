@@ -47,20 +47,37 @@ export function drawForecastPanel(ctx, state, hits) {
   px += pill(ctx, px, 112, `${time.name.toUpperCase()} ${time.clock}`, '#2477c9') + 8;
   px += pill(ctx, px, 112, weather.name.toUpperCase(), state.weather === 'sunny' ? '#e8a81c' : '#5d7d8c') + 8;
   pill(ctx, px, 112, `DAY ${state.day}`, '#2e9e5b');
-  // clock progress
-  roundRect(ctx, 30, 148, 276, 10, 5); ctx.fillStyle = '#dcebe9'; ctx.fill();
-  const frac = 1 - state.phaseLeft / PHASE_SECONDS;
-  roundRect(ctx, 30, 148, 276 * Math.min(1, frac), 10, 5); ctx.fillStyle = '#2477c9'; ctx.fill();
+  // day clock: four phases of progress toward the market bell
+  const dayFrac = (state.time + (1 - state.phaseLeft / PHASE_SECONDS)) / 4;
+  roundRect(ctx, 30, 150, 238, 9, 5); ctx.fillStyle = '#dcebe9'; ctx.fill();
+  roundRect(ctx, 30, 150, 238 * Math.min(1, dayFrac), 9, 5); ctx.fillStyle = '#2477c9'; ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(30 + i * 59.5, 150); ctx.lineTo(30 + i * 59.5, 159); ctx.stroke(); }
+  // the market bell at the end of the day, shaking as it nears
+  const bellShake = dayFrac > 0.72 ? Math.sin(state.t * 18) * 2.2 : 0;
+  ctx.save(); ctx.translate(290 + bellShake, 152); ctx.scale(0.78, 0.78); ctx.rotate(bellShake * 0.03);
+  ctx.fillStyle = '#f2b13d';
+  ctx.beginPath(); ctx.moveTo(-9, 8); ctx.quadraticCurveTo(-9, -8, 0, -11);
+  ctx.quadraticCurveTo(9, -8, 9, 8); ctx.lineTo(12, 12); ctx.lineTo(-12, 12); ctx.fill();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = '#0b3b4a'; ctx.stroke();
+  ctx.fillStyle = '#e4572e'; ctx.beginPath(); ctx.arc(0, 15, 3.6, 0, 7); ctx.fill();
+  ctx.restore();
   for (let i = 0; i < 4; i++) {
     const y = 166 + i * 40;
     const fc = spotForecast(i, state.time, state.weather, gear, frenzy);
+    // trend arrow: bite rate next phase vs now (real bite-table numbers)
+    const nextRate = spotForecast(i, (state.time + 1) % 4, state.weather, gear, frenzy).rate;
+    const trend = nextRate > fc.rate + 2 ? '▲' : nextRate < fc.rate - 2 ? '▼' : '▬';
     const active = i === state.spot;
     roundRect(ctx, 26, y, 284, 36, 10);
     ctx.fillStyle = active ? '#0b3b4a' : '#eef6f2'; ctx.fill();
     ctx.lineWidth = active ? 3 : 1.5; ctx.strokeStyle = active ? '#f2b13d' : '#b9cfc9'; ctx.stroke();
-    text(ctx, `${i + 1} ${SPOTS[i].short}`, 38, y + 19, 15.5, active ? '#ffd94d' : '#0b3b4a', 'left', 900);
-    text(ctx, `${fc.top[0].sp.name} ${Math.round(fc.top[0].pct)}%`, 156, y + 19, 14.5, active ? '#ffffff' : '#33555f', 'left', 700);
-    text(ctx, `${fc.rate}`, 300, y + 19, 17, active ? '#8be89b' : '#1f7a4d', 'right', 900);
+    text(ctx, `${i + 1} ${SPOTS[i].short}`, 36, y + 13, 14.5, active ? '#ffd94d' : '#0b3b4a', 'left', 900);
+    text(ctx, `${fc.rate}`, 300, y + 13, 17, active ? '#8be89b' : '#1f7a4d', 'right', 900);
+    text(ctx, `${fc.top[0].sp.name} ${Math.round(fc.top[0].pct)}% · ${fc.top[1].sp.name} ${Math.round(fc.top[1].pct)}%`,
+      36, y + 28, 12, active ? '#ffffff' : '#33555f', 'left', 700);
+    const trendColor = trend === '▲' ? '#2ee66b' : trend === '▼' ? '#ff8a70' : (active ? '#bfe3ec' : '#7a8b99');
+    text(ctx, `rare ${Math.round(fc.rarePct)}% ${trend}`, 300, y + 28, 12.5, trendColor, 'right', 900);
     hits.push({ x: 26, y, w: 284, h: 36, action: `spot:${i}` });
   }
 }
@@ -98,7 +115,7 @@ export function drawSambalMeter(ctx, state, x, y, w) {
   const frenzy = state.frenzyLeft > 0;
   text(ctx, 'SAMBAL METER', x + 30, y - 14, 16, frenzy ? '#ff5a3c' : '#ffb199', 'left', 900);
   const label = frenzy
-    ? `FRENZY ${Math.ceil(state.frenzyLeft)}s — double bites, rare x3!`
+    ? `FRENZY ${Math.ceil(state.frenzyLeft)}s — rare x3!`
     : `Heat ${state.heat}/${FRENZY_HEAT} -> FRENZY ${FRENZY_SECONDS}s, rare x3`;
   text(ctx, label, x + w, y - 14, 16, '#ffffff', 'right', 900);
   for (let i = 0; i < FRENZY_HEAT; i++) {

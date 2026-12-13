@@ -121,6 +121,34 @@ export function drawWater(ctx, state, t) {
   ctx.fillStyle = '#3f9e63'; ctx.fillRect(0, 308, 1280, 16);
   ctx.fillStyle = '#2e7d4f';
   for (let x = 6; x < 1280; x += 34) { ctx.beginPath(); ctx.arc(x, 312, 12, Math.PI, 0); ctx.fill(); }
+  // sun sparkle column under the sun
+  const sunX = TIMES[state.time].sun[0];
+  for (let i = 0; i < 26; i++) {
+    const y = 336 + i * 14, spread = 26 + i * 5;
+    const x = sunX + Math.sin(i * 12.9898 + Math.floor(t * 2.2) * 3.7) * spread;
+    ctx.strokeStyle = `rgba(255,236,170,${0.5 - i * 0.014})`; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 13, y); ctx.lineTo(x + 13, y); ctx.stroke();
+  }
+  // light rays slanting into the water
+  ctx.fillStyle = 'rgba(255,255,230,0.07)';
+  for (let i = 0; i < 5; i++) {
+    const x = 480 + i * 190 + Math.sin(t * 0.4 + i) * 14;
+    ctx.beginPath(); ctx.moveTo(x, 322); ctx.lineTo(x + 54, 322);
+    ctx.lineTo(x + 150, 692); ctx.lineTo(x + 66, 692); ctx.fill();
+  }
+  // underwater silhouettes cruising at depth (the pond is alive)
+  for (let i = 0; i < 6; i++) {
+    const dir = i % 2 ? -1 : 1;
+    const speed = 14 + i * 4;
+    const span = 1560;
+    let x = ((i * 331 + t * speed * dir) % span + span) % span - 140;
+    const y = 428 + (i % 3) * 84 + Math.sin(t * 1.3 + i * 2.1) * 9;
+    drawShadow(ctx, x, y, 30 + (i % 3) * 13, 0.16 + (i % 3) * 0.05);
+    if (dir < 0) { // flip the tail for leftward swimmers
+      ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.translate(-x, -y);
+      drawShadow(ctx, x, y, 30 + (i % 3) * 13, 0.1); ctx.restore();
+    }
+  }
   // sparkle rows
   for (let row = 0; row < 7; row++) {
     const y = 352 + row * 48;
@@ -132,10 +160,36 @@ export function drawWater(ctx, state, t) {
     }
     ctx.stroke();
   }
-  // spot dressing
-  if (state.spot === 0) { // lily pads + lotus
-    for (const [x, y, r] of [[560, 420, 30], [860, 600, 38], [1120, 440, 26], [700, 660, 30]]) {
-      ctx.fillStyle = '#2e9e5b'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.36, 0, 0.4, 6.6); ctx.fill();
+  // reeds along the far bank + beside the dock, swaying
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const x = 356 + i * 36 + ((i * 53) % 17);
+    const h = 34 + ((i * 29) % 30);
+    const sway = Math.sin(t * 1.6 + i * 1.7) * 5;
+    ctx.strokeStyle = i % 3 ? '#2e9e5b' : '#1f7a4d'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x, 330);
+    ctx.quadraticCurveTo(x + sway * 0.4, 330 - h * 0.6, x + sway, 330 - h); ctx.stroke();
+    if (i % 4 === 0) { ctx.fillStyle = '#8a5a33'; ctx.beginPath(); ctx.ellipse(x + sway, 330 - h - 7, 4.5, 11, sway * 0.02, 0, 7); ctx.fill(); }
+  }
+  for (const x of [516, 534, 552]) { // dock-side reeds
+    const sway = Math.sin(t * 1.8 + x) * 6;
+    ctx.strokeStyle = '#1f7a4d'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(x, 668);
+    ctx.quadraticCurveTo(x + sway * 0.4, 596, x + sway, 538); ctx.stroke();
+    ctx.fillStyle = '#8a5a33'; ctx.beginPath(); ctx.ellipse(x + sway, 528, 5, 13, sway * 0.02, 0, 7); ctx.fill();
+  }
+  // lily pads drift at every spot (densest at the pond), lotus at the pond
+  const pads = state.spot === 0
+    ? [[560, 420, 30], [860, 600, 38], [1120, 440, 26], [700, 660, 30], [980, 520, 24]]
+    : [[604, 646, 26], [1150, 618, 30], [742, 392, 20]];
+  for (const [px, py, r] of pads) {
+    const x = px + Math.sin(t * 0.7 + px) * 5, y = py + Math.cos(t * 0.9 + py) * 3;
+    ctx.fillStyle = 'rgba(4,60,74,0.25)';
+    ctx.beginPath(); ctx.ellipse(x + 3, y + 5, r, r * 0.36, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2e9e5b'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.36, 0, 0.4, 6.6); ctx.fill();
+    ctx.strokeStyle = '#1f7a4d'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x, y, r * 0.62, r * 0.22, 0, 0.4, 6.6); ctx.stroke();
+    if (state.spot === 0) {
       ctx.fillStyle = '#f28bb4'; ctx.beginPath(); ctx.arc(x + 8, y - 7, 8, 0, 7); ctx.fill();
       ctx.fillStyle = '#ffd94d'; ctx.beginPath(); ctx.arc(x + 8, y - 7, 3.5, 0, 7); ctx.fill();
     }
@@ -169,7 +223,7 @@ export function drawWater(ctx, state, t) {
   }
 }
 
-export function drawDock(ctx, t) {
+export function drawDock(ctx, t, state) {
   // posts + planks Mimi fishes from
   ctx.fillStyle = '#6d4525';
   for (const x of [70, 200, 330, 440]) ctx.fillRect(x, 560, 18, 130);
@@ -185,16 +239,44 @@ export function drawDock(ctx, t) {
   }
   text(ctx, 'STALL', 92, 478, 13, '#ffffff', 'center', 900);
   ctx.fillStyle = '#c9336b';
-  ctx.beginPath(); ctx.moveTo(392, 500); ctx.lineTo(442, 500); ctx.lineTo(434, 542); ctx.lineTo(400, 542); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(366, 500); ctx.lineTo(416, 500); ctx.lineTo(408, 542); ctx.lineTo(374, 542); ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b3b4a'; ctx.stroke();
-  ctx.strokeStyle = '#0b3b4a'; ctx.beginPath(); ctx.arc(417, 500, 25, Math.PI, 0); ctx.stroke();
-  ctx.fillStyle = '#7fd4f2'; ctx.beginPath(); ctx.ellipse(417, 502, 23, 6, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#0b3b4a'; ctx.beginPath(); ctx.arc(391, 500, 25, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#7fd4f2'; ctx.beginPath(); ctx.ellipse(391, 502, 23, 6, 0, 0, 7); ctx.fill();
+  // catch basket: today's fish piled where everyone can count them
+  const stock = state ? state.stock : 0;
+  ctx.fillStyle = '#b97a26';
+  ctx.beginPath(); ctx.moveTo(428, 496); ctx.lineTo(496, 496); ctx.lineTo(488, 542); ctx.lineTo(436, 542); ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#5d3a1e'; ctx.stroke();
+  ctx.strokeStyle = 'rgba(93,58,30,0.7)'; ctx.lineWidth = 2;
+  for (const yy of [508, 520, 532]) { ctx.beginPath(); ctx.moveTo(432, yy); ctx.lineTo(492, yy); ctx.stroke(); }
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(440 + i * 12, 496); ctx.lineTo(444 + i * 10, 542); ctx.stroke(); }
+  ctx.strokeStyle = '#5d3a1e'; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.arc(462, 496, 30, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+  const pile = Math.min(stock, 6);
+  const pileColors = ['#8a6f4d', '#5d8a4d', '#c9853a', '#7a9e8a', '#a85d3a', '#6d8aa8'];
+  for (let i = 0; i < pile; i++) {
+    const fx = 442 + (i % 3) * 20, fy = 492 - Math.floor(i / 3) * 13 + Math.sin(t * 5 + i * 2) * 1.6;
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate((i % 2 ? -1 : 1) * 0.5);
+    ctx.fillStyle = pileColors[i];
+    ctx.beginPath(); ctx.ellipse(0, 0, 17, 8, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(-25, -8); ctx.lineTo(-25, 8); ctx.fill();
+    ctx.fillStyle = '#12303c'; ctx.beginPath(); ctx.arc(10, -2, 2.4, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  if (stock > 0) {
+    roundRect(ctx, 428, 448, 68, 24, 12); ctx.fillStyle = '#0b3b4a'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#f2b13d'; ctx.stroke();
+    text(ctx, `${stock} fish`, 462, 461, 14.5, '#ffd94d', 'center', 900);
+  }
 }
 
 // Mimi: orange tabby in a market apron + headscarf, holding the rod. Returns rod tip.
-export function drawMimi(ctx, x, y, t, rodBend, reeling) {
+export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
   const bob = Math.sin(t * 2.4) * 2;
   ctx.save(); ctx.translate(x, y + bob);
+  // leaning back against a strong fish: whole body rocks away from the water
+  ctx.translate(0, 24); ctx.rotate(-strain * 0.085); ctx.translate(0, -24);
   // tail
   ctx.strokeStyle = '#e8873a'; ctx.lineWidth = 15; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-34, 6);
@@ -237,6 +319,17 @@ export function drawMimi(ctx, x, y, t, rodBend, reeling) {
   ctx.fillStyle = '#ffd94d'; ctx.beginPath(); ctx.arc(44, -126, 9, 0, 7); ctx.fill();
   // face
   ctx.fillStyle = '#fff3e0'; ctx.beginPath(); ctx.ellipse(14, -88, 24, 17, 0, 0, 7); ctx.fill();
+  if (strain > 0.55) { // determined brows + flying sweat drops
+    ctx.strokeStyle = '#7a3a10'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-14, -118); ctx.lineTo(2, -111); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(36, -118); ctx.lineTo(20, -111); ctx.stroke();
+    ctx.fillStyle = '#7fd4f2';
+    for (let i = 0; i < 4; i++) {
+      const ph = (t * 1.7 + i * 0.27) % 1;
+      const dx = -34 - ph * 30 + (i % 2) * 96, dy = -128 - Math.sin(ph * Math.PI) * 26 + ph * 18;
+      ctx.beginPath(); ctx.ellipse(dx, dy, 4.5, 7, dx < 0 ? -0.5 : 0.5, 0, 7); ctx.fill();
+    }
+  }
   ctx.fillStyle = '#12303c';
   ctx.beginPath(); ctx.arc(-6, -106, 5.5, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.arc(28, -106, 5.5, 0, 7); ctx.fill();
@@ -386,6 +479,24 @@ export function drawShadow(ctx, x, y, size, alpha = 0.4) {
   ctx.moveTo(x - size, y); ctx.lineTo(x - size * 1.45, y - size * 0.34);
   ctx.lineTo(x - size * 1.45, y + size * 0.34); ctx.fill();
   ctx.restore();
+}
+
+// Mimi talks during the fight: short, readable, tail pointing at her head.
+export function drawSpeechBubble(ctx, str, cx, cy, tailX, tailY) {
+  ctx.font = '900 17px "Trebuchet MS", Verdana, sans-serif';
+  const w = ctx.measureText(str).width + 30, h = 36;
+  ctx.save();
+  ctx.shadowColor = 'rgba(6,50,66,0.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = '#fffdf4';
+  ctx.beginPath();
+  ctx.moveTo(cx + w / 2 - 16, cy + h / 2 - 2);
+  ctx.lineTo(tailX, tailY); ctx.lineTo(cx + w / 2 - 38, cy + h / 2 - 2);
+  ctx.fill();
+  roundRect(ctx, cx - w / 2, cy - h / 2, w, h, 16); ctx.fill();
+  ctx.shadowBlur = 0; ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b3b4a';
+  roundRect(ctx, cx - w / 2, cy - h / 2, w, h, 16); ctx.stroke();
+  ctx.restore();
+  text(ctx, str, cx, cy + 1, 17, '#0b3b4a', 'center', 900);
 }
 
 export function drawSplash(ctx, x, y, t, big = false) {

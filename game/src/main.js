@@ -5,7 +5,7 @@ import { DIFFICULTIES, SPOTS, TIMES, FRENZY_SECONDS, GEAR } from './world-data.j
 import { pickSpecies, rollWeight, fishValue, spotForecast } from './bite-table.js';
 import { speciesById } from './species-data.js';
 import { startFight, updateFight, tensionZone } from './fight.js';
-import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, panel, text } from './scene-art.js';
+import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawSpeechBubble, panel, text } from './scene-art.js';
 import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, pill } from './hud.js';
 import { drawTitle, drawLogBook, drawShop, drawHelp, drawLandedCard, drawDayEnd, drawPaused } from './panels.js';
 import { sfx, unlockAudio, setMuted } from './audio.js';
@@ -37,7 +37,17 @@ function burst(x, y, color, n = 18, speed = 190) {
   }
 }
 function floater(x, y, str, color = '#ffd94d', size = 26) {
-  floaters.push({ x, y, str, color, size, life: 1.5 });
+  floaters.push({ x, y, str, color, size, life: 1.5, max: 1.5 });
+}
+// Splash droplets arcing off the hooked fish while it thrashes.
+function splashJuice(x, y, n = 7) {
+  for (let i = 0; i < n; i++) {
+    particles.push({
+      x: x + (Math.random() - 0.5) * 90, y,
+      vx: (Math.random() - 0.5) * 260, vy: -180 - Math.random() * 220,
+      life: 0.7, max: 0.7, color: Math.random() < 0.3 ? '#bfeaff' : '#ffffff', r: 2.5 + Math.random() * 3.5,
+    });
+  }
 }
 function frenzyCheck(started) {
   if (started) { say(`SAMBAL FRENZY! ${FRENZY_SECONDS}s — double bites, rare x3!`, 3.2); sfx.frenzy(); burst(760, 470, '#ff7a2e', 42, 300); }
@@ -85,7 +95,7 @@ function hookFish() {
     DIFFICULTIES[state.difficultyIndex], state.rng);
   state.fight.fishX = cast.bobX; state.fight.fishY = cast.bobY + 26;
   state.phase = 'fight';
-  ui.reeling = false;
+  ui.reeling = false; ui.sweetMark = 0;
   sfx.hook(); sfx.splash();
   burst(cast.bobX, cast.bobY, '#ffffff', 24, 240);
   if (cast.sp.id === 'raja') { say('RAJA GURAME! The boss of the mangrove!', 3.4); ui.shake = 9; }
@@ -239,8 +249,17 @@ function update(dt) {
     if (ui.reeling) { ui.reelClick += dt; if (ui.reelClick > 0.09) { ui.reelClick = 0; sfx.reel(); } }
     for (const ev of events) {
       if (ev === 'heat') { floater(state.fight.fishX, state.fight.fishY - 90, '+1 Heat', '#ff7a2e', 22); frenzyCheck(addHeat(state, 1)); }
-      if (ev === 'splash' || ev === 'jump') { sfx.splash(); burst(state.fight.fishX, 520, '#ffffff', 14, 210); }
+      if (ev === 'splash' || ev === 'jump') { sfx.splash(); burst(state.fight.fishX, 520, '#ffffff', 14, 210); splashJuice(state.fight.fishX, 528, 10); }
       if (ev === 'warn') floater(state.fight.fishX, state.fight.fishY - 90, 'it coils...', '#ffd94d', 21);
+    }
+    // continuous thrash spray + sweet-zone combo pops
+    ui.spray = (ui.spray || 0) + dt;
+    if (ui.spray > 0.14) { ui.spray = 0; splashJuice(state.fight.fishX, 532, state.fight.mode === 'run' ? 6 : 3); }
+    const sweetMark = Math.floor(state.fight.sweetTime / 1.1);
+    if (sweetMark > (ui.sweetMark || 0)) {
+      ui.sweetMark = sweetMark;
+      if (sweetMark >= 1) floater(state.fight.fishX - 40, state.fight.fishY - 128,
+        `+PERFECT combo x${1 + state.combo * 0.25}`, '#2ee66b', 25);
     }
     if (result !== 'fighting') endFight(result);
   }
@@ -299,10 +318,18 @@ function render() {
       pill(ctx, fight.fishX - 330, 438, 'DOUBLE BITE x2', '#ff3c1e', '#ffffff', 15);
     }
   }
-  drawDock(ctx, t);
+  drawDock(ctx, t, state);
   const bend = state.phase === 'fight' && fight ? clamp(fight.tension / 100, 0.15, 1)
     : state.phase === 'charging' ? ui.power / 160 : 0.18;
-  const tip = drawMimi(ctx, 248, 518, t, bend, ui.reeling);
+  const strain = state.phase === 'fight' && fight ? clamp(fight.tension / 100, 0, 1) : 0;
+  const tip = drawMimi(ctx, 248, 518, t, bend, ui.reeling, strain);
+  if (state.phase === 'fight' && fight) {
+    const line = fight.mode === 'run' ? 'Hang on...!' : fight.mode === 'warn' ? 'Easy... easy...'
+      : fight.mode === 'tired' ? 'Got you now!' : 'Reel in the green!';
+    drawSpeechBubble(ctx, line, 138, 374, 228, 412);
+  } else if (state.phase === 'bite') {
+    drawSpeechBubble(ctx, 'BITE!', 138, 374, 228, 412);
+  }
   // line + bobber / fish
   if (state.phase === 'casting' && cast) {
     const u = clamp(cast.t / 0.65, 0, 1);
@@ -339,9 +366,12 @@ function render() {
   ctx.globalAlpha = 1;
   for (const f of floaters) {
     ctx.globalAlpha = clamp(f.life, 0, 1);
+    // combo pop: scale overshoots in the first moments, then settles
+    const age = 1 - f.life / (f.max || 1.5);
+    const pop = 1 + Math.max(0, 0.45 - age * 1.6) * Math.sin(Math.min(1, age * 3) * Math.PI * 0.5);
     ctx.save();
     ctx.shadowColor = 'rgba(6,50,66,0.8)'; ctx.shadowBlur = 6;
-    text(ctx, f.str, f.x, f.y, f.size, f.color, 'center', 900);
+    text(ctx, f.str, f.x, f.y, f.size * pop, f.color, 'center', 900);
     ctx.restore();
   }
   ctx.globalAlpha = 1;
@@ -407,6 +437,7 @@ function setupShot(name) {
     Object.assign(state.fight, { distance: 8.4, stamina: 46, tension: 58, mode: 'tired', fishX: 806, fishY: 492, jump: -34, sweetTime: 2.4 });
     state.phase = 'fight'; ui.reeling = true;
     say('Gurame hooked — reel in the green, release in the red!', 99);
+    seedJuice(806, 528, '+PERFECT combo x1.75');
   } else if (name === 'log') {
     state.time = 2; state.weather = 'sunny';
     state.dayCatches = 11; state.catches = 47; state.stock = 11;
@@ -432,7 +463,21 @@ function setupShot(name) {
     state.fight = startFight(sp, 8.6, 19, gearStats(state), DIFFICULTIES[1], state.rng);
     Object.assign(state.fight, { distance: 12.6, stamina: 62, tension: 71, mode: 'run', fishX: 830, fishY: 468, jump: -58 });
     state.phase = 'fight';
+    seedJuice(830, 528, '+PERFECT combo x2.25', 648, 392);
   }
+}
+// Frozen-frame juice for screenshots: the same droplets/floater live play spawns.
+function seedJuice(x, y, label, fx = x - 46, fy = y - 168) {
+  for (let i = 0; i < 26; i++) {
+    const a = Math.PI + (i / 25) * Math.PI;
+    const d = 34 + ((i * 53) % 78);
+    particles.push({
+      x: x + Math.cos(a) * d * 1.25, y: y + Math.sin(a) * d * 0.72,
+      vx: 0, vy: 0, life: 0.7, max: 0.7,
+      color: i % 3 ? '#ffffff' : '#bfeaff', r: 2.6 + (i % 4),
+    });
+  }
+  floaters.push({ x: fx, y: fy, str: label, color: '#2ee66b', size: 25, life: 1.32, max: 1.5 });
 }
 if (shot) setupShot(shot);
 
