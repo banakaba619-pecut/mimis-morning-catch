@@ -15,7 +15,7 @@ export function drawTitle(ctx, state, hits, t) {
   text(ctx, `Catch ${STOCK_GOAL} fish, fill vendor orders, chase ${DAY_WORTH_GOAL}g of day-worth!`, 640, 280, 20, '#1f7a4d', 'center', 900);
   drawMimi(ctx, 430, 478, t, 0.25, false);
   const showFish = [SPECIES[2], SPECIES[7], SPECIES[24]];
-  showFish.forEach((sp, i) => drawFish(ctx, sp, 690 + i * 118, 408 + (i % 2) * 66, i === 2 ? 128 : 96, 1, t));
+  showFish.forEach((sp, i) => drawFish(ctx, sp, 648 + i * 104, 398 + (i % 2) * 62, i === 2 ? 116 : 88, 1, t));
   text(ctx, '24 species + 1 boss · 4 spots · 4 times · sambal frenzy', 640, 512, 18, '#7a4a21', 'center', 900);
   DIFFICULTIES.forEach((d, i) => {
     const x = 350 + i * 200, y = 540;
