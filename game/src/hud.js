@@ -1,0 +1,188 @@
+// HUD: top bar, forecast panel, ledger panel, bottom fight bar. Numbers first, big and
+// high-contrast, kept out of the water so the catch stays the centre of the frame.
+import { panel, roundRect, text, drawFish } from './scene-art.js';
+import { SPOTS, TIMES, WEATHERS, STOCK_GOAL, DAY_WORTH_GOAL, FRENZY_HEAT, FRENZY_SECONDS, PHASE_SECONDS } from './world-data.js';
+import { spotForecast } from './bite-table.js';
+import { gearStats } from './game-state.js';
+import { tensionZone } from './fight.js';
+
+export function pill(ctx, x, y, label, fill, color = '#ffffff', size = 15) {
+  ctx.font = `900 ${size}px "Trebuchet MS", Verdana, sans-serif`;
+  const w = ctx.measureText(label).width + 22;
+  roundRect(ctx, x, y, w, 28, 14); ctx.fillStyle = fill; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a'; ctx.stroke();
+  text(ctx, label, x + w / 2, y + 15, size, color, 'center', 900);
+  return w;
+}
+
+export function drawTopBar(ctx, state, hits) {
+  ctx.fillStyle = '#0b3b4a'; ctx.fillRect(0, 0, 1280, 62);
+  ctx.fillStyle = '#f2b13d'; ctx.fillRect(0, 62, 1280, 5);
+  text(ctx, "MIMI'S MORNING CATCH", 18, 32, 25, '#ffffff', 'left', 900);
+  text(ctx, `Stock the stall: ${STOCK_GOAL} fish before the bell!`, 538, 32, 19, '#ffe9a8', 'center', 800);
+  const right = [
+    [`SCORE ${state.score}`, '#ffd94d'],
+    [`CAUGHT ${state.dayCatches}`, '#7fd4f2'],
+    [`DAY WORTH ${state.dayWorth}g`, '#8be89b'],
+  ];
+  let x = 1262;
+  for (const [label, color] of right.reverse()) {
+    ctx.font = '900 19px "Trebuchet MS", Verdana, sans-serif';
+    const w = ctx.measureText(label).width + 24;
+    x -= w;
+    roundRect(ctx, x, 13, w - 8, 36, 10); ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.fill();
+    text(ctx, label, x + (w - 8) / 2, 32, 19, color, 'center', 900);
+  }
+  hits.push({ x: 18, y: 8, w: 300, h: 46, action: 'help' });
+}
+
+export function drawForecastPanel(ctx, state, hits) {
+  const gear = gearStats(state);
+  const frenzy = state.frenzyLeft > 0;
+  panel(ctx, 14, 76, 308, 252);
+  text(ctx, 'WHERE TO CAST?', 30, 98, 19, '#0b3b4a', 'left', 900);
+  text(ctx, 'bite rate', 306, 98, 13, '#7a8b99', 'right', 800);
+  const time = TIMES[state.time], weather = WEATHERS.find((w) => w.id === state.weather);
+  let px = 30;
+  px += pill(ctx, px, 112, `${time.name.toUpperCase()} ${time.clock}`, '#2477c9') + 8;
+  px += pill(ctx, px, 112, weather.name.toUpperCase(), state.weather === 'sunny' ? '#e8a81c' : '#5d7d8c') + 8;
+  pill(ctx, px, 112, `DAY ${state.day}`, '#2e9e5b');
+  // clock progress
+  roundRect(ctx, 30, 148, 276, 10, 5); ctx.fillStyle = '#dcebe9'; ctx.fill();
+  const frac = 1 - state.phaseLeft / PHASE_SECONDS;
+  roundRect(ctx, 30, 148, 276 * Math.min(1, frac), 10, 5); ctx.fillStyle = '#2477c9'; ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    const y = 166 + i * 40;
+    const fc = spotForecast(i, state.time, state.weather, gear, frenzy);
+    const active = i === state.spot;
+    roundRect(ctx, 26, y, 284, 36, 10);
+    ctx.fillStyle = active ? '#0b3b4a' : '#eef6f2'; ctx.fill();
+    ctx.lineWidth = active ? 3 : 1.5; ctx.strokeStyle = active ? '#f2b13d' : '#b9cfc9'; ctx.stroke();
+    text(ctx, `${i + 1} ${SPOTS[i].short}`, 38, y + 19, 15.5, active ? '#ffd94d' : '#0b3b4a', 'left', 900);
+    text(ctx, `${fc.top[0].sp.name} ${Math.round(fc.top[0].pct)}%`, 156, y + 19, 14.5, active ? '#ffffff' : '#33555f', 'left', 700);
+    text(ctx, `${fc.rate}`, 300, y + 19, 17, active ? '#8be89b' : '#1f7a4d', 'right', 900);
+    hits.push({ x: 26, y, w: 284, h: 36, action: `spot:${i}` });
+  }
+}
+
+export function drawLedgerPanel(ctx, state, hits) {
+  panel(ctx, 958, 76, 308, 252);
+  text(ctx, "STALL LEDGER", 974, 98, 19, '#0b3b4a', 'left', 900);
+  pill(ctx, 1130, 84, `${state.gold} GOLD`, '#e8a81c', '#12303c', 15);
+  // stock goal bar
+  text(ctx, `Stock ${state.stock}/${STOCK_GOAL} fish`, 974, 126, 17, '#12303c', 'left', 800);
+  text(ctx, `worth ${state.dayWorth}/${DAY_WORTH_GOAL}g`, 1250, 126, 15, '#1f7a4d', 'right', 800);
+  roundRect(ctx, 974, 140, 276, 16, 8); ctx.fillStyle = '#dcebe9'; ctx.fill();
+  roundRect(ctx, 974, 140, 276 * Math.min(1, state.stock / STOCK_GOAL), 16, 8);
+  ctx.fillStyle = '#2e9e5b'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a';
+  roundRect(ctx, 974, 140, 276, 16, 8); ctx.stroke();
+  // vendor orders
+  text(ctx, 'VENDOR ORDERS', 974, 172, 15, '#7a4a21', 'left', 900);
+  state.orders.forEach((order, i) => {
+    const y = 192 + i * 34;
+    roundRect(ctx, 970, y - 15, 284, 30, 8);
+    ctx.fillStyle = order.done ? '#d9f2df' : '#fff6df'; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = order.done ? '#2e9e5b' : '#e3c98a'; ctx.stroke();
+    const label = order.done
+      ? `${order.vendor}: ${order.name} DONE +${order.bonus}g`
+      : `${order.vendor} ${order.have}/${order.need} ${order.name} · ${TIMES[order.deadline].name} · +${order.bonus}g`;
+    text(ctx, label, 982, y + 1, 13.5, order.done ? '#1f7a4d' : '#5d4520', 'left', 800);
+  });
+  const gear = gearStats(state);
+  text(ctx, `${gear.rod.name} · ${gear.lure.name} · combo x${1 + state.combo * 0.25}`, 974, 310, 15, '#33555f', 'left', 800);
+  hits.push({ x: 958, y: 76, w: 308, h: 252, action: 'log' });
+}
+
+export function drawSambalMeter(ctx, state, x, y, w) {
+  const frenzy = state.frenzyLeft > 0;
+  text(ctx, 'SAMBAL METER', x + 30, y - 14, 16, frenzy ? '#ff5a3c' : '#ffb199', 'left', 900);
+  const label = frenzy
+    ? `FRENZY ${Math.ceil(state.frenzyLeft)}s — double bites, rare x3!`
+    : `Heat ${state.heat}/${FRENZY_HEAT} -> FRENZY ${FRENZY_SECONDS}s, rare x3`;
+  text(ctx, label, x + w, y - 14, 16, '#ffffff', 'right', 900);
+  for (let i = 0; i < FRENZY_HEAT; i++) {
+    const segW = w / FRENZY_HEAT - 4;
+    const filled = frenzy || i < state.heat;
+    roundRect(ctx, x + i * (w / FRENZY_HEAT), y, segW, 20, 6);
+    ctx.fillStyle = filled ? (i > 6 ? '#ff3c1e' : i > 3 ? '#ff7a2e' : '#f2b13d') : 'rgba(255,255,255,0.18)';
+    ctx.fill();
+    if (filled) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#7a1e08'; ctx.stroke(); }
+  }
+  // chili icon
+  ctx.save(); ctx.translate(x - 4, y - 16); ctx.rotate(-0.5);
+  ctx.fillStyle = '#e02e1e';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(20, 4, 24, 18);
+  ctx.quadraticCurveTo(10, 16, 0, 8); ctx.fill();
+  ctx.fillStyle = '#2e9e5b'; ctx.fillRect(-4, -5, 9, 7);
+  ctx.restore();
+}
+
+export function drawBottomBar(ctx, state, ui) {
+  ctx.fillStyle = '#0b3b4a'; ctx.fillRect(0, 692, 1280, 108);
+  ctx.fillStyle = '#f2b13d'; ctx.fillRect(0, 692, 1280, 5);
+  drawSambalMeter(ctx, state, 36, 736, 430);
+  text(ctx, 'SPACE cast/hook/reel · 1-4 spot · B shop · L log · H help', 36, 780, 15, '#bfe3ec', 'left', 700);
+  const fight = state.fight;
+  if (fight && (state.phase === 'fight')) {
+    // tension bar with sweet zone
+    const bx = 520, bw = 430, by = 724;
+    text(ctx, 'LINE TENSION — reel in GREEN, release in RED', bx, by - 16, 16, '#ffffff', 'left', 900);
+    roundRect(ctx, bx, by, bw, 26, 9); ctx.fillStyle = '#33555f'; ctx.fill();
+    const sx = bx + (fight.sweetLo / 100) * bw, sw = ((fight.sweetHi - fight.sweetLo) / 100) * bw;
+    ctx.fillStyle = '#2ee66b'; ctx.fillRect(sx, by, sw, 26);
+    ctx.fillStyle = 'rgba(255,60,30,0.85)';
+    ctx.fillRect(bx + (fight.maxTension / 100) * bw - 4, by, bw - (fight.maxTension / 100) * bw + 4, 26);
+    const zone = tensionZone(fight);
+    const fillColor = zone === 'sweet' ? '#2ee66b' : zone === 'danger' || zone === 'high' ? '#ff3c1e' : '#f2b13d';
+    // fill rides as a strip along the bottom so the sweet zone stays readable
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(bx + 3, by + 17, Math.max(0, (fight.tension / 100) * bw - 6), 6);
+    const tx = bx + (fight.tension / 100) * bw;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(tx - 3, by - 6, 6, 38);
+    ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a'; ctx.strokeRect(tx - 3, by - 6, 6, 38);
+    text(ctx, `${Math.round(fight.tension)}`, tx, by + 52, 17, '#ffffff', 'center', 900);
+    // stamina + distance counters
+    const cx = 990;
+    text(ctx, `${fight.sp.name} ${fight.kg.toFixed(2)}kg`, cx, 708, 19, '#ffd94d', 'left', 900);
+    text(ctx, 'STAMINA', cx, 736, 14, '#bfe3ec', 'left', 900);
+    roundRect(ctx, cx + 86, 727, 150, 16, 8); ctx.fillStyle = '#33555f'; ctx.fill();
+    roundRect(ctx, cx + 86, 727, 150 * (fight.stamina / 100), 16, 8);
+    ctx.fillStyle = fight.stamina > 35 ? '#ff7a2e' : '#2ee66b'; ctx.fill();
+    text(ctx, `${Math.round(fight.stamina)}%`, cx + 246, 736, 16, '#ffffff', 'left', 900);
+    text(ctx, `DISTANCE ${fight.distance.toFixed(1)}m`, cx, 766, 19, '#7fd4f2', 'left', 900);
+    const tell = fight.mode === 'run' ? 'FISH RUNS — RELEASE!' : fight.mode === 'warn' ? 'It coils... get ready' :
+      fight.mode === 'tired' ? 'TIRED — REEL NOW!' : 'Steady... reel in green';
+    text(ctx, tell, cx, 790, 15, fight.mode === 'run' ? '#ff8a70' : '#8be89b', 'left', 900);
+  } else if (state.phase === 'charging' || state.phase === 'idle') {
+    const bx = 520, bw = 430, by = 724;
+    text(ctx, state.phase === 'charging' ? 'RELEASE IN THE GREEN FOR A PERFECT CAST!' : 'HOLD SPACE TO CHARGE YOUR CAST', bx, by - 16, 17, '#ffffff', 'left', 900);
+    roundRect(ctx, bx, by, bw, 26, 9); ctx.fillStyle = '#33555f'; ctx.fill();
+    ctx.fillStyle = '#2ee66b'; ctx.fillRect(bx + bw * 0.68, by, bw * 0.17, 26);
+    ctx.fillStyle = '#f2b13d'; ctx.fillRect(bx + bw * 0.85, by, bw * 0.15, 26);
+    if (state.phase === 'charging') {
+      roundRect(ctx, bx, by, bw * (ui.power / 100), 26, 9); ctx.fillStyle = '#7fd4f2'; ctx.fill();
+    }
+    text(ctx, `cast up to ${gearStats(state).rod.cast}m · perfect cast = +2 Heat`, bx, by + 48, 15, '#bfe3ec', 'left', 700);
+    drawFish(ctx, { shape: 'deep', pattern: 'scales', body: '#8a6f4d', belly: '#d9c49a', fin: '#6d543a', id: 'gurame' }, 1090, 744, 92, 1, state.t);
+    text(ctx, 'today: gurame?', 1090, 788, 15, '#ffe9a8', 'center', 800);
+  } else if (state.phase === 'waiting' || state.phase === 'bite') {
+    const bx = 520;
+    if (state.phase === 'bite') {
+      text(ctx, 'BITE! PRESS SPACE NOW!', bx, 736, 34, '#2ee66b', 'left', 900);
+      text(ctx, 'fast hook = PERFECT, combo +1, Heat +2', bx, 774, 16, '#ffffff', 'left', 800);
+    } else {
+      text(ctx, 'Watch the shadow... nibbles tell the rhythm', bx, 730, 20, '#ffffff', 'left', 900);
+      // bite rhythm dots
+      for (let i = 0; i < 5; i++) {
+        const on = ui.nibbles > i;
+        ctx.beginPath(); ctx.arc(bx + 16 + i * 40, 764, 12, 0, 7);
+        ctx.fillStyle = on ? '#ffd94d' : 'rgba(255,255,255,0.2)'; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a'; ctx.stroke();
+      }
+      text(ctx, 'shadow size = fish size · splash = species tell', bx + 230, 764, 15, '#bfe3ec', 'left', 700);
+    }
+  } else {
+    text(ctx, ui.hint || 'Stock the stall: 12 fish before the bell!', 520, 744, 20, '#ffffff', 'left', 900);
+  }
+}
