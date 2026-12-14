@@ -33,15 +33,13 @@ export function drawTopBar(ctx, state, hits) {
   } else {
     text(ctx, comboLabel, 420, 32, 23, 'rgba(255,255,255,0.45)', 'center', 900);
   }
-  // Giant SCORE pill with the next season target under it: live score on top,
-  // season worth still to bank below (real season state, not decoration).
-  const remaining = Math.max(0, SEASON_WORTH_GOAL - seasonTotal(state));
+  // Giant SCORE pill; the season target gets its own giant progress bar
+  // directly under the top bar (drawSeasonBar), so this subline carries the
+  // live day goals instead: stock and day-worth, both real state.
   roundRect(ctx, 548, 5, 292, 52, 13); ctx.fillStyle = '#ffd94d'; ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
   text(ctx, `SCORE ${state.score}`, 694, 24, 33, '#0b3b4a', 'center', 900);
-  text(ctx, remaining > 0
-    ? `NEXT TARGET: SEASON ${SEASON_WORTH_GOAL}g · ${remaining}g TO GO`
-    : `SEASON TARGET ${SEASON_WORTH_GOAL}g ✓ DONE`,
+  text(ctx, `STOCK ${state.stock}/${STOCK_GOAL} · DAY-WORTH ${state.dayWorth}/${DAY_WORTH_GOAL}g`,
     694, 47, 12.5, '#7a4a21', 'center', 900);
   // Permanent frenzy counter chip: the rare x3 multiplier, how many frenzies
   // this season, and either the live countdown or the Heat still to build.
@@ -56,16 +54,71 @@ export function drawTopBar(ctx, state, hits) {
   hits.push({ x: 16, y: 8, w: 270, h: 46, action: 'help' });
 }
 
+// Giant season-target progress bar directly under the top bar: the 7-day
+// season's 4500g goal with live banked+today worth, percent and grams to go,
+// over a thick ticked track. Every number is the real season ledger.
+export function drawSeasonBar(ctx, state) {
+  const total = seasonTotal(state);
+  const frac = Math.min(1, total / SEASON_WORTH_GOAL);
+  const remaining = Math.max(0, SEASON_WORTH_GOAL - total);
+  panel(ctx, 352, 70, 576, 44, 'rgba(255,246,222,0.97)');
+  text(ctx, `SEASON TARGET ${SEASON_WORTH_GOAL}g`, 370, 84, 21, '#0b3b4a', 'left', 900);
+  text(ctx, remaining > 0
+    ? `${total}g · ${Math.round(frac * 100)}% · ${remaining}g TO GO`
+    : `${total}g · 100% · ✓ DONE`,
+    910, 84, 19, '#1f7a4d', 'right', 900);
+  // thick track with a tick every 500g; fill rides to the live fraction
+  roundRect(ctx, 370, 96, 540, 13, 7); ctx.fillStyle = '#dcebe9'; ctx.fill();
+  if (frac > 0) {
+    roundRect(ctx, 370, 96, Math.max(13, 540 * frac), 13, 7);
+    ctx.fillStyle = frac >= 1 ? '#2e9e5b' : '#e8a81c'; ctx.fill();
+  }
+  ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a';
+  roundRect(ctx, 370, 96, 540, 13, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(11,59,74,0.55)'; ctx.lineWidth = 2;
+  for (let g = 500; g < SEASON_WORTH_GOAL; g += 500) {
+    const x = 370 + 540 * (g / SEASON_WORTH_GOAL);
+    ctx.beginPath(); ctx.moveTo(x, 96); ctx.lineTo(x, 109); ctx.stroke();
+  }
+}
+
+// Equipped-gear bar riding just above the bottom bar: the real rod / line /
+// bait / lure Mimi has on, each chip with its tier pips and the exact stat
+// it contributes, readable at 768x480.
+export function drawGearBar(ctx, state) {
+  const gear = gearStats(state);
+  ctx.fillStyle = 'rgba(11,59,74,0.94)'; ctx.fillRect(0, 656, 1280, 36);
+  ctx.fillStyle = '#f2b13d'; ctx.fillRect(0, 656, 1280, 3);
+  const chips = [
+    ['ROD', gear.rod.name, `${gear.rod.cast}m`, state.gearTier.rod, '#2477c9'],
+    ['LINE', gear.line.name, `≤${gear.line.maxTension}`, state.gearTier.line, '#2e9e5b'],
+    ['BAIT', gear.bait.name, `×${gear.bait.biteSpeed}${gear.bait.heatBonus ? ' +1H' : ''}`, state.gearTier.bait, '#e4572e'],
+    ['LURE', gear.lure.name, `×${gear.lure.rareMul}`, state.gearTier.lure, '#c9336b'],
+  ];
+  chips.forEach(([label, name, stat, tier, color], i) => {
+    const x = 12 + i * 316, w = 304;
+    roundRect(ctx, x, 661, w, 27, 9); ctx.fillStyle = '#fff6de'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
+    roundRect(ctx, x + 4, 664, 60, 21, 7); ctx.fillStyle = color; ctx.fill();
+    text(ctx, label, x + 34, 675, 14.5, '#ffffff', 'center', 900);
+    text(ctx, `${name} · ${stat}`, x + 72, 675, 17, '#0b3b4a', 'left', 900);
+    for (let p = 0; p < 3; p++) {
+      ctx.beginPath(); ctx.arc(x + w - 42 + p * 15, 675, 5, 0, 7);
+      ctx.fillStyle = p <= tier ? color : 'rgba(11,59,74,0.18)'; ctx.fill();
+    }
+  });
+}
+
 // Giant objective banner above the scene: the day's goal and the live stock
 // count, readable at 768x480. Turns green once the stall is stocked.
 export function drawObjectiveBanner(ctx, state) {
   const stocked = state.stock >= STOCK_GOAL;
-  panel(ctx, 352, 72, 576, 56, stocked ? 'rgba(31,122,77,0.96)' : 'rgba(11,59,74,0.96)');
-  text(ctx, `STOCK ${STOCK_GOAL} FISH BEFORE THE BELL`, 376, 101, 25, '#ffffff', 'left', 900);
-  roundRect(ctx, 822, 81, 90, 38, 10);
+  panel(ctx, 352, 118, 576, 48, stocked ? 'rgba(31,122,77,0.96)' : 'rgba(11,59,74,0.96)');
+  text(ctx, `STOCK ${STOCK_GOAL} FISH BEFORE THE BELL`, 376, 143, 25, '#ffffff', 'left', 900);
+  roundRect(ctx, 822, 124, 90, 36, 10);
   ctx.fillStyle = stocked ? '#ffd94d' : '#2e9e5b'; ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-  text(ctx, `${state.stock}/${STOCK_GOAL}`, 867, 101, 30, stocked ? '#0b3b4a' : '#ffffff', 'center', 900);
+  text(ctx, `${state.stock}/${STOCK_GOAL}`, 867, 143, 30, stocked ? '#0b3b4a' : '#ffffff', 'center', 900);
 }
 
 // Season forecast for tomorrow: opening weather is the deterministic forecast

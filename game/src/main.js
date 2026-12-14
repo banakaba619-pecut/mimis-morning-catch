@@ -5,8 +5,8 @@ import { DIFFICULTIES, SPOTS, TIMES, FRENZY_SECONDS, GEAR, SEASON_DAYS, DERBY_TA
 import { pickSpecies, rollWeight, fishValue, spotForecast } from './bite-table.js';
 import { speciesById } from './species-data.js';
 import { startFight, updateFight, tensionZone } from './fight.js';
-import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawBigSplash, drawSpeechBubble, panel, text } from './scene-art.js';
-import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, drawObjectiveBanner, drawNextStrip, drawRareBadge, tomorrowForecast, pill } from './hud.js';
+import { drawSkyAndMarket, drawWater, drawWeatherFx, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawBigSplash, drawSpeechBubble, panel, text } from './scene-art.js';
+import { drawTopBar, drawSeasonBar, drawGearBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, drawObjectiveBanner, drawNextStrip, drawRareBadge, tomorrowForecast, pill } from './hud.js';
 import { roundRect } from './scene-art.js';
 import { drawTitle, drawLogBook, drawShop, drawHelp, drawLandedCard, drawDayEnd, drawPaused } from './panels.js';
 import { sfx, unlockAudio, setMuted } from './audio.js';
@@ -310,6 +310,7 @@ function render() {
   if (ui.shake > 0) ctx.translate((Math.random() - 0.5) * ui.shake, (Math.random() - 0.5) * ui.shake);
   drawSkyAndMarket(ctx, state, t);
   drawWater(ctx, state, t);
+  drawWeatherFx(ctx, state, t);
   const fight = state.fight;
   const cast = state.cast;
   // underwater tells
@@ -330,7 +331,8 @@ function render() {
   drawDock(ctx, t, state);
   const bend = state.phase === 'fight' && fight ? clamp(fight.tension / 100, 0.15, 1)
     : state.phase === 'charging' ? ui.power / 160 : 0.18;
-  const strain = state.phase === 'fight' && fight ? clamp(fight.tension / 100, 0, 1) : 0;
+  const strain = state.phase === 'fight' && fight
+    ? clamp(0.3 + fight.tension / 125 + (ui.reeling ? 0.18 : 0), 0, 1) : 0;
   const tip = drawMimi(ctx, 248, 518, t, bend, ui.reeling, strain);
   // Mimi calls the frenzy herself: during FEEDING FRENZY her bubble names the
   // boss surfacing, big enough to read at 768x480; otherwise fight tells.
@@ -396,22 +398,24 @@ function render() {
     drawRareBadge(ctx, state);
     drawLedgerPanel(ctx, state, hits);
     drawBottomBar(ctx, state, ui);
+    drawGearBar(ctx, state);
+    drawSeasonBar(ctx, state);
     drawObjectiveBanner(ctx, state);
   }
   if (state.frenzyLeft > 0 && state.phase !== 'title') {
     // peak-moment banner: the signature event, huge, with its counter and math
-    panel(ctx, 352, 134, 576, 68, 'rgba(224,46,30,0.96)');
-    text(ctx, `FEEDING FRENZY #${state.frenzyCount}`, 604, 160, 33, '#ffffff', 'center', 900);
-    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 604, 188, 16.5, '#ffe9a8', 'center', 900);
-    roundRect(ctx, 826, 143, 88, 50, 12); ctx.fillStyle = '#ffffff'; ctx.fill();
+    panel(ctx, 352, 170, 576, 60, 'rgba(224,46,30,0.96)');
+    text(ctx, `FEEDING FRENZY #${state.frenzyCount}`, 604, 194, 33, '#ffffff', 'center', 900);
+    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 604, 219, 16.5, '#ffe9a8', 'center', 900);
+    roundRect(ctx, 826, 176, 88, 48, 12); ctx.fillStyle = '#ffffff'; ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
-    text(ctx, `${Math.ceil(state.frenzyLeft)}s`, 870, 169, 38, '#e02e1e', 'center', 900);
+    text(ctx, `${Math.ceil(state.frenzyLeft)}s`, 870, 201, 38, '#e02e1e', 'center', 900);
   } else if (fight && state.phase === 'fight' && fight.sp.id === 'raja') {
-    panel(ctx, 392, 136, 496, 62, 'rgba(146,96,10,0.96)');
-    text(ctx, `RAJA GURAME ${fight.kg.toFixed(2)}kg — BOSS!`, 640, 168, 28, '#ffffff', 'center', 900);
+    panel(ctx, 392, 170, 496, 58, 'rgba(146,96,10,0.96)');
+    text(ctx, `RAJA GURAME ${fight.kg.toFixed(2)}kg — BOSS!`, 640, 200, 28, '#ffffff', 'center', 900);
   } else if (state.message && t < state.messageUntil && state.phase !== 'title' && !state.panel) {
-    panel(ctx, 340, 140, 600, 48, 'rgba(11,59,74,0.92)');
-    text(ctx, state.message, 640, 165, 18.5, '#ffe9a8', 'center', 800);
+    panel(ctx, 340, 172, 600, 48, 'rgba(11,59,74,0.92)');
+    text(ctx, state.message, 640, 197, 18.5, '#ffe9a8', 'center', 800);
   }
   if (state.phase === 'landed') drawLandedCard(ctx, state, t);
   if (state.phase === 'dayend') drawDayEnd(ctx, state, hits);

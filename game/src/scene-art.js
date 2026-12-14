@@ -66,8 +66,8 @@ export function drawSkyAndMarket(ctx, state, t) {
     ctx.fillStyle = flagColors[i % 5];
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 20, y + 2); ctx.lineTo(x + 10, y + 20); ctx.fill();
   }
-  panel(ctx, 700, 204, 180, 34, 'rgba(255,250,235,0.92)');
-  text(ctx, 'PASAR PAGI', 790, 222, 20, '#0b3b4a', 'center', 900);
+  panel(ctx, 700, 234, 180, 34, 'rgba(255,250,235,0.92)');
+  text(ctx, 'PASAR PAGI', 790, 252, 20, '#0b3b4a', 'center', 900);
   if (state.weather === 'drizzle') drawRain(ctx, t);
   if (state.weather === 'windy') drawWind(ctx, t);
 }
@@ -223,6 +223,72 @@ export function drawWater(ctx, state, t) {
   }
 }
 
+// Weather made visible, subordinate to readability: drifting leaves and
+// expanding water ripples tuned per active weather. Sunny = a few slow
+// petals + gentle gold rings; windy = leaves streaming sideways + elongated
+// chop arcs racing downwind; drizzle = falling leaves, rain streaks over
+// the water and many small rain rings. Deterministic in t, drawn under the
+// fish, Mimi and every HUD panel.
+export function drawWeatherFx(ctx, state, t) {
+  const w = state.weather;
+  // --- water ripples ---
+  const rings = w === 'drizzle' ? 38 : w === 'windy' ? 24 : 16;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < rings; i++) {
+    const speed = w === 'drizzle' ? 1.5 : w === 'windy' ? 0.95 : 0.55;
+    const ph = (t * speed + i * 0.371) % 1;
+    const drift = w === 'windy' ? ph * 46 : 0;
+    const x = 500 + ((i * 197 + 61) % 740) + drift;
+    const y = 356 + ((i * 113 + 37) % 288);
+    const rx = 7 + ph * (w === 'drizzle' ? 24 : w === 'windy' ? 48 : 34);
+    const alpha = (1 - ph) * (w === 'drizzle' ? 0.55 : w === 'windy' ? 0.45 : 0.36);
+    ctx.strokeStyle = w === 'sunny' ? `rgba(255,236,170,${alpha})` : `rgba(255,255,255,${alpha})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    if (w === 'windy') ctx.ellipse(x, y, rx, rx * 0.26, 0, Math.PI * 1.08, Math.PI * 1.92);
+    else ctx.ellipse(x, y, rx, rx * 0.32, 0, 0, 7);
+    ctx.stroke();
+    if (w === 'drizzle' && ph < 0.3) { // the raindrop splash at ring birth
+      ctx.fillStyle = `rgba(255,255,255,${0.7 - ph * 2})`;
+      ctx.beginPath(); ctx.arc(x, y - 3, 2.2, 0, 7); ctx.fill();
+    }
+  }
+  // --- rain streaks over the water (the sky rain is drawn with the sky) ---
+  if (w === 'drizzle') {
+    ctx.strokeStyle = 'rgba(190,225,250,0.4)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 60; i++) {
+      const x = (i * 173 + t * 260) % 1300, y = 330 + ((i * 97 + t * 620) % 350);
+      ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 16);
+    }
+    ctx.stroke();
+  }
+  // --- leaves on the air ---
+  const leaves = w === 'windy' ? 30 : w === 'drizzle' ? 9 : 13;
+  const leafColors = ['#7ec850', '#a8d94e', '#f2c94c', '#e8873a', '#5dbb63'];
+  for (let i = 0; i < leaves; i++) {
+    let x, y;
+    if (w === 'drizzle') { // sodden leaves dropping mostly straight down
+      x = 60 + ((i * 211 + t * 34) % 1180) + Math.sin(t * 2.2 + i * 2.4) * 16;
+      y = 84 + ((i * 149 + t * 78) % 540);
+    } else { // sunny drift, or a proper stream when windy
+      const speed = w === 'windy' ? 205 : 30;
+      x = ((i * 173 + t * speed) % 1440) - 80;
+      y = 96 + ((i * 89) % 430) + Math.sin(t * (w === 'windy' ? 3.4 : 1.6) + i * 1.9) * (w === 'windy' ? 20 : 13);
+    }
+    const s = (w === 'windy' ? 8.5 : 7) + (i % 3) * 1.6;
+    ctx.save(); ctx.translate(x, y);
+    ctx.rotate(t * (1.1 + (i % 3) * 0.7) * (w === 'windy' ? 2.2 : 1) + i * 1.7);
+    ctx.globalAlpha = w === 'drizzle' ? 0.55 : 0.8;
+    ctx.fillStyle = leafColors[i % leafColors.length];
+    ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.42, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(31,122,77,0.8)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function drawDock(ctx, t, state) {
   // posts + planks Mimi fishes from
   ctx.fillStyle = '#6d4525';
@@ -272,17 +338,46 @@ export function drawDock(ctx, t, state) {
 }
 
 // Mimi: orange tabby in a market apron + headscarf, holding the rod. Returns rod tip.
+// At fight peak (strain -> 1) the pose sells the reel: whole body leaning
+// hard away from the water, feet braced, ears flattened, teeth gritted, and
+// a puffed-up tail gone stiff and straight behind her, trembling.
 export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
-  const bob = Math.sin(t * 2.4) * 2;
-  ctx.save(); ctx.translate(x, y + bob);
+  const bob = Math.sin(t * 2.4) * 2 * (1 - strain * 0.7);
+  const p = Math.max(0, Math.min(1, (strain - 0.45) / 0.55)); // peak-pose blend
+  const tremble = Math.sin(t * 34) * 2.2 * p;
+  ctx.save(); ctx.translate(x - 10 * p, y + bob);
   // leaning back against a strong fish: whole body rocks away from the water
-  ctx.translate(0, 24); ctx.rotate(-strain * 0.085); ctx.translate(0, -24);
-  // tail
-  ctx.strokeStyle = '#e8873a'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+  ctx.translate(0, 24); ctx.rotate(-(strain * 0.04 + p * 0.105)); ctx.translate(0, -24);
+  // tail: relaxed curl -> stiff, puffed, straight back with spiked fur
+  const tailCx = -86 - 22 * p, tailCy = -6 + Math.sin(t * 3) * 8 * (1 - p) + 10 * p;
+  const tailEx = -92 - 38 * p + tremble, tailEy = -52 + Math.sin(t * 3.4) * 10 * (1 - p) + 46 * p;
+  ctx.strokeStyle = '#e8873a'; ctx.lineWidth = 15 + 8 * p; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-34, 6);
-  ctx.quadraticCurveTo(-86, -6 + Math.sin(t * 3) * 8, -92, -52 + Math.sin(t * 3.4) * 10); ctx.stroke();
-  ctx.strokeStyle = '#c25e1e'; ctx.lineWidth = 15;
-  ctx.beginPath(); ctx.moveTo(-90, -40 + Math.sin(t * 3.4) * 10); ctx.lineTo(-92, -54 + Math.sin(t * 3.4) * 10); ctx.stroke();
+  ctx.quadraticCurveTo(tailCx, tailCy, tailEx, tailEy); ctx.stroke();
+  if (p > 0.15) { // fur spikes along the puffed tail + dark bands
+    ctx.fillStyle = '#e8873a';
+    for (let i = 1; i <= 5; i++) {
+      const u = i / 6, iu = 1 - u;
+      const qx = iu * iu * -34 + 2 * iu * u * tailCx + u * u * tailEx;
+      const qy = iu * iu * 6 + 2 * iu * u * tailCy + u * u * tailEy;
+      const spike = (7 + 9 * p) * (i % 2 ? 1 : 0.7);
+      ctx.beginPath();
+      ctx.moveTo(qx - 5, qy - 4); ctx.lineTo(qx - 2, qy - spike - 8); ctx.lineTo(qx + 6, qy - 5);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(qx - 5, qy + 5); ctx.lineTo(qx - 1, qy + spike + 6); ctx.lineTo(qx + 6, qy + 4);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#c25e1e'; ctx.lineWidth = 6;
+    for (const u of [0.45, 0.68, 0.88]) {
+      const iu = 1 - u;
+      const qx = iu * iu * -34 + 2 * iu * u * tailCx + u * u * tailEx;
+      const qy = iu * iu * 6 + 2 * iu * u * tailCy + u * u * tailEy;
+      ctx.beginPath(); ctx.moveTo(qx, qy - 10 - 4 * p); ctx.lineTo(qx + 3, qy + 10 + 4 * p); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#c25e1e'; ctx.lineWidth = 15 + 8 * p;
+  ctx.beginPath(); ctx.moveTo(tailEx + 2, tailEy + 12 - 14 * p); ctx.lineTo(tailEx, tailEy - 2); ctx.stroke();
   // body (sitting)
   ctx.fillStyle = '#f59a44';
   ctx.beginPath(); ctx.ellipse(0, -26, 46, 52, 0, 0, 7); ctx.fill();
@@ -296,20 +391,25 @@ export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
   // stripes
   ctx.strokeStyle = '#c25e1e'; ctx.lineWidth = 5;
   for (const yy of [-62, -48]) { ctx.beginPath(); ctx.moveTo(-42, yy); ctx.lineTo(-26, yy + 4); ctx.stroke(); }
-  // feet
+  // feet: braced apart at fight peak, front foot dug in toward the water
+  ctx.strokeStyle = '#f59a44'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(16, 2); ctx.lineTo(30 + 18 * p, 20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-18 - 14 * p, 22); ctx.stroke();
   ctx.fillStyle = '#f59a44';
-  ctx.beginPath(); ctx.ellipse(30, 22, 24, 12, 0, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(-18, 24, 24, 12, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(30 + 18 * p, 22, 24, 12, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-18 - 14 * p, 24, 24, 12, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#fff3e0';
-  ctx.beginPath(); ctx.ellipse(44, 22, 12, 9, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(44 + 18 * p, 22, 12, 9, 0, 0, 7); ctx.fill();
   // head
   ctx.fillStyle = '#f59a44'; ctx.beginPath(); ctx.arc(6, -104, 42, 0, 7); ctx.fill();
-  // ears
+  // ears: flattening back as the strain peaks
   for (const [ex, flip] of [[-26, -1], [38, 1]]) {
     ctx.fillStyle = '#f59a44';
-    ctx.beginPath(); ctx.moveTo(ex, -128); ctx.lineTo(ex + flip * 8, -168); ctx.lineTo(ex + flip * 30, -136); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ex, -128);
+    ctx.lineTo(ex + flip * (8 + 16 * p), -168 + 26 * p); ctx.lineTo(ex + flip * 30, -136); ctx.fill();
     ctx.fillStyle = '#f6b8c9';
-    ctx.beginPath(); ctx.moveTo(ex + flip * 6, -132); ctx.lineTo(ex + flip * 10, -154); ctx.lineTo(ex + flip * 22, -136); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ex + flip * 6, -132);
+    ctx.lineTo(ex + flip * (10 + 12 * p), -154 + 20 * p); ctx.lineTo(ex + flip * 22, -136); ctx.fill();
   }
   // headscarf
   ctx.fillStyle = '#c9336b';
@@ -319,14 +419,14 @@ export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
   ctx.fillStyle = '#ffd94d'; ctx.beginPath(); ctx.arc(44, -126, 9, 0, 7); ctx.fill();
   // face
   ctx.fillStyle = '#fff3e0'; ctx.beginPath(); ctx.ellipse(14, -88, 24, 17, 0, 0, 7); ctx.fill();
-  if (strain > 0.55) { // determined brows + flying sweat drops
-    ctx.strokeStyle = '#7a3a10'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-14, -118); ctx.lineTo(2, -111); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(36, -118); ctx.lineTo(20, -111); ctx.stroke();
+  if (strain > 0.45) { // determined brows + flying sweat drops
+    ctx.strokeStyle = '#7a3a10'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-16, -120); ctx.lineTo(3, -110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(38, -120); ctx.lineTo(19, -110); ctx.stroke();
     ctx.fillStyle = '#7fd4f2';
-    for (let i = 0; i < 4; i++) {
-      const ph = (t * 1.7 + i * 0.27) % 1;
-      const dx = -34 - ph * 30 + (i % 2) * 96, dy = -128 - Math.sin(ph * Math.PI) * 26 + ph * 18;
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 1.9 + i * 0.19) % 1;
+      const dx = -36 - ph * 34 + (i % 2) * 104, dy = -130 - Math.sin(ph * Math.PI) * 30 + ph * 20;
       ctx.beginPath(); ctx.ellipse(dx, dy, 4.5, 7, dx < 0 ? -0.5 : 0.5, 0, 7); ctx.fill();
     }
   }
@@ -338,9 +438,18 @@ export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
   ctx.beginPath(); ctx.arc(30, -108, 2, 0, 7); ctx.fill();
   ctx.fillStyle = '#c9336b';
   ctx.beginPath(); ctx.moveTo(8, -94); ctx.lineTo(18, -94); ctx.lineTo(13, -87); ctx.fill();
-  ctx.strokeStyle = '#12303c'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(7, -86, 7, 0.2, 2.4); ctx.stroke();
-  ctx.beginPath(); ctx.arc(20, -86, 7, 0.7, 2.9); ctx.stroke();
+  if (p > 0.35) { // gritted teeth at fight peak instead of the smile
+    ctx.fillStyle = '#ffffff'; roundRect(ctx, 0, -84, 27, 11, 4); ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#12303c';
+    roundRect(ctx, 0, -84, 27, 11, 4); ctx.stroke();
+    ctx.lineWidth = 1.8;
+    for (const tx of [7, 13.5, 20]) { ctx.beginPath(); ctx.moveTo(tx, -84); ctx.lineTo(tx, -73); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0, -78.5); ctx.lineTo(27, -78.5); ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#12303c'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(7, -86, 7, 0.2, 2.4); ctx.stroke();
+    ctx.beginPath(); ctx.arc(20, -86, 7, 0.7, 2.9); ctx.stroke();
+  }
   // whiskers + blush
   ctx.strokeStyle = 'rgba(18,48,60,0.7)'; ctx.lineWidth = 2;
   for (const dy of [-4, 2]) {
@@ -350,14 +459,23 @@ export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
   ctx.fillStyle = 'rgba(242,139,180,0.65)';
   ctx.beginPath(); ctx.arc(-20, -92, 8, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.arc(42, -92, 8, 0, 7); ctx.fill();
-  // arms to rod grip
-  const gripX = 74, gripY = -58 + (reeling ? Math.sin(t * 22) * 3 : 0);
-  ctx.strokeStyle = '#f59a44'; ctx.lineWidth = 17;
-  ctx.beginPath(); ctx.moveTo(30, -48); ctx.lineTo(gripX, gripY); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(22, -30); ctx.lineTo(gripX - 14, gripY + 16); ctx.stroke();
+  // arms to rod grip: elbows drop and paws clench as the strain peaks,
+  // the whole grip trembling while she reels
+  const gripX = 74 + tremble, gripY = -58 + (reeling ? Math.sin(t * 22) * 3 : 0) + tremble * 0.6;
+  ctx.strokeStyle = '#f59a44'; ctx.lineWidth = 17 + 3 * p; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(30, -48);
+  ctx.quadraticCurveTo(52, -34 + 14 * p, gripX, gripY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(22, -30);
+  ctx.quadraticCurveTo(40, -12 + 12 * p, gripX - 14, gripY + 16); ctx.stroke();
   ctx.fillStyle = '#fff3e0';
-  ctx.beginPath(); ctx.arc(gripX, gripY, 11, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(gripX - 14, gripY + 16, 10, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(gripX, gripY, 11 + 2 * p, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(gripX - 14, gripY + 16, 10 + 2 * p, 0, 7); ctx.fill();
+  if (p > 0.3) { // clenched paw lines on the grip
+    ctx.strokeStyle = '#c25e1e'; ctx.lineWidth = 2.2;
+    for (const dx of [-5, 0, 5]) {
+      ctx.beginPath(); ctx.moveTo(gripX + dx, gripY - 8); ctx.lineTo(gripX + dx, gripY + 2); ctx.stroke();
+    }
+  }
   ctx.restore();
   // rod (drawn untranslated so the tip is exact): bend pulls the tip toward the fish
   const baseX = x + 56, baseY = y - 42 + bob;
@@ -368,7 +486,18 @@ export function drawMimi(ctx, x, y, t, rodBend, reeling, strain = 0) {
   ctx.strokeStyle = '#a9743f'; ctx.lineWidth = 3.5;
   ctx.beginPath(); ctx.moveTo(baseX + 26, baseY - 26);
   ctx.quadraticCurveTo(x + 176, y - 162 + rodBend * 26, tipX, tipY); ctx.stroke();
-  // reel
+  // reel, with a spinning crank handle while she reels at fight peak
+  if (reeling && strain > 0.4) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(baseX + 16, baseY - 8, 24, t * 9, t * 9 + 3.6); ctx.stroke();
+    const ca = t * 18;
+    ctx.strokeStyle = '#0b3b4a'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(baseX + 16, baseY - 8);
+    ctx.lineTo(baseX + 16 + Math.cos(ca) * 21, baseY - 8 + Math.sin(ca) * 21); ctx.stroke();
+    ctx.fillStyle = '#e4572e';
+    ctx.beginPath(); ctx.arc(baseX + 16 + Math.cos(ca) * 23, baseY - 8 + Math.sin(ca) * 23, 6.5, 0, 7); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a'; ctx.stroke();
+  }
   ctx.fillStyle = '#2477c9'; ctx.beginPath(); ctx.arc(baseX + 16, baseY - 8, 13, 0, 7); ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b3b4a'; ctx.stroke();
   ctx.fillStyle = '#ffd94d'; ctx.beginPath(); ctx.arc(baseX + 16, baseY - 8, 5, 0, 7); ctx.fill();

@@ -26,10 +26,17 @@ landed fish each season against a 7.80kg target.
   The TOMORROW strip forecasts the next day of the season: its opening weather
   (a deterministic forecast that day really starts with) and tomorrow's best
   spot by average rare% over the four time slots. The objective banner tracks
-  live stock (x/12); the top bar shows a giant SCORE with the next season
-  target (4500g, grams still to go) and your combo multiplier (perfect hooks
-  build it, +0.25 each). Hooked fish leap clear of the water with a big splash
-  when they run.
+  live stock (x/12); the top bar shows a giant SCORE and your combo
+  multiplier (perfect hooks build it, +0.25 each), and directly under it a
+  giant SEASON TARGET 4500g progress bar shows live season worth, percent
+  and grams to go over a ticked track. The equipped-gear bar above the
+  bottom bar chips your real rod / line / bait / lure with tier pips and
+  each piece's exact stat. Weather is visible on the water: sunny drifts
+  petals over gentle gold ripples, windy streams leaves over racing chop
+  arcs, drizzle drops rain rings and streaks. At fight peak Mimi leans hard
+  away from the water — feet braced, ears flat, teeth gritted, tail puffed
+  stiff behind her, reel crank spinning. Hooked fish leap clear of the
+  water with a big splash when they run.
 - **Sambal Meter** — perfect casts, hooks and green reels build Heat. At 10 Heat:
   FEEDING FRENZY for 20s — double bites, rare species ×3, the Raja surfaces.
 - **Stall** — stock 12 fish, fill 3 vendor quests (big x/y badges on the quest
