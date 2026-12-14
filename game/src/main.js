@@ -382,8 +382,13 @@ function render() {
     drawBottomBar(ctx, state, ui);
   }
   if (state.frenzyLeft > 0 && state.phase !== 'title') {
-    panel(ctx, 440, 76, 400, 52, 'rgba(255,60,30,0.94)');
-    text(ctx, `SAMBAL FRENZY ${Math.ceil(state.frenzyLeft)}s — rare x3!`, 640, 103, 23, '#ffffff', 'center', 900);
+    // peak-moment banner: the signature event, huge, with its counter and math
+    panel(ctx, 352, 72, 576, 70, 'rgba(224,46,30,0.96)');
+    text(ctx, `FEEDING FRENZY ${Math.ceil(state.frenzyLeft)}s`, 640, 102, 34, '#ffffff', 'center', 900);
+    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 640, 128, 16.5, '#ffe9a8', 'center', 900);
+  } else if (fight && state.phase === 'fight' && fight.sp.id === 'raja') {
+    panel(ctx, 392, 72, 496, 62, 'rgba(146,96,10,0.96)');
+    text(ctx, `RAJA GURAME ${fight.kg.toFixed(2)}kg — BOSS!`, 640, 104, 28, '#ffffff', 'center', 900);
   } else if (state.message && t < state.messageUntil && state.phase !== 'title' && !state.panel) {
     panel(ctx, 340, 76, 600, 48, 'rgba(11,59,74,0.92)');
     text(ctx, state.message, 640, 101, 18.5, '#ffe9a8', 'center', 800);
@@ -424,20 +429,21 @@ function setupShot(name) {
   beginDay();
   state.t = 12.3;
   if (name === 'cover') {
-    state.spot = 1; state.time = 1; state.weather = 'sunny';
-    state.dayCatches = 7; state.catches = 19; state.stock = 7;
-    state.dayWorth = 486; state.gold = 326; state.score = 1240;
-    state.combo = 3; state.heat = 8;
-    seedLog([['lele', 4, 1.2], ['nila', 5, 1.1], ['gurame', 2, 2.4], ['bandeng', 3, 1.5], ['mas', 3, 1.4], ['patin', 2, 2.2]]);
+    // peak-fight cover: frenzy banner + boss leaping, day-worth panel near goal
+    state.spot = 3; state.time = 1; state.weather = 'sunny';
+    state.dayCatches = 9; state.catches = 31; state.stock = 9;
+    state.dayWorth = 812; state.gold = 438; state.score = 1960;
+    state.combo = 5; state.frenzyLeft = 16; state.heat = 0;
+    state.gearTier = { rod: 1, line: 1, bait: 1, lure: 1 };
+    seedLog([['lele', 5, 1.3], ['nila', 6, 1.2], ['gurame', 3, 2.86], ['bandeng', 4, 1.62], ['gabus', 3, 2.2], ['toman', 1, 3.8]]);
     state.orders[0] = { vendor: 'Bu Sari', speciesId: 'nila', name: 'Nila', need: 3, have: 2, bonus: 120, done: false, deadline: 2 };
     state.orders[1] = { vendor: 'Pak Haji', speciesId: 'gurame', name: 'Gurame', need: 2, have: 1, bonus: 150, done: false, deadline: 3 };
     state.orders[2] = { vendor: 'Mbak Rina', speciesId: 'bandeng', name: 'Bandeng', need: 2, have: 2, bonus: 90, done: true, deadline: 1 };
-    const sp = speciesById('gurame');
-    state.fight = startFight(sp, 2.4, 14, gearStats(state), DIFFICULTIES[1], state.rng);
-    Object.assign(state.fight, { distance: 8.4, stamina: 46, tension: 58, mode: 'tired', fishX: 806, fishY: 492, jump: -34, sweetTime: 2.4 });
+    const sp = speciesById('raja');
+    state.fight = startFight(sp, 7.8, 19, gearStats(state), DIFFICULTIES[1], state.rng);
+    Object.assign(state.fight, { distance: 6.8, stamina: 38, tension: 56, mode: 'tired', fishX: 818, fishY: 478, jump: -46, sweetTime: 2.4 });
     state.phase = 'fight'; ui.reeling = true;
-    say('Gurame hooked — reel in the green, release in the red!', 99);
-    seedJuice(806, 528, '+PERFECT combo x1.75');
+    seedJuice(818, 528, '+PERFECT combo x2.25', 552, 378);
   } else if (name === 'log') {
     state.time = 2; state.weather = 'sunny';
     state.dayCatches = 11; state.catches = 47; state.stock = 11;
@@ -458,6 +464,9 @@ function setupShot(name) {
     state.dayWorth = 812; state.gold = 438; state.score = 1960;
     state.combo = 5; state.frenzyLeft = 14; state.heat = 0;
     state.gearTier = { rod: 1, line: 1, bait: 1, lure: 1 };
+    state.orders[0] = { vendor: 'Bu Sari', speciesId: 'nila', name: 'Nila', need: 3, have: 2, bonus: 120, done: false, deadline: 2 };
+    state.orders[1] = { vendor: 'Pak Haji', speciesId: 'gurame', name: 'Gurame', need: 2, have: 1, bonus: 150, done: false, deadline: 3 };
+    state.orders[2] = { vendor: 'Mbak Rina', speciesId: 'bandeng', name: 'Bandeng', need: 2, have: 2, bonus: 90, done: true, deadline: 1 };
     seedLog([['lele', 5, 1.3], ['gabus', 3, 2.2], ['toman', 1, 3.8], ['belut', 2, 0.9]]);
     const sp = speciesById('raja');
     state.fight = startFight(sp, 8.6, 19, gearStats(state), DIFFICULTIES[1], state.rng);

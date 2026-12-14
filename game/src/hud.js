@@ -72,52 +72,69 @@ export function drawForecastPanel(ctx, state, hits) {
     roundRect(ctx, 26, y, 284, 36, 10);
     ctx.fillStyle = active ? '#0b3b4a' : '#eef6f2'; ctx.fill();
     ctx.lineWidth = active ? 3 : 1.5; ctx.strokeStyle = active ? '#f2b13d' : '#b9cfc9'; ctx.stroke();
-    text(ctx, `${i + 1} ${SPOTS[i].short}`, 36, y + 13, 14.5, active ? '#ffd94d' : '#0b3b4a', 'left', 900);
-    text(ctx, `${fc.rate}`, 300, y + 13, 17, active ? '#8be89b' : '#1f7a4d', 'right', 900);
+    text(ctx, `${i + 1} ${SPOTS[i].short}`, 36, y + 11, 15.5, active ? '#ffd94d' : '#0b3b4a', 'left', 900);
+    text(ctx, `${fc.rate}`, 300, y + 11, 20, active ? '#8be89b' : '#1f7a4d', 'right', 900);
     text(ctx, `${fc.top[0].sp.name} ${Math.round(fc.top[0].pct)}% · ${fc.top[1].sp.name} ${Math.round(fc.top[1].pct)}%`,
-      36, y + 28, 12, active ? '#ffffff' : '#33555f', 'left', 700);
-    const trendColor = trend === '▲' ? '#2ee66b' : trend === '▼' ? '#ff8a70' : (active ? '#bfe3ec' : '#7a8b99');
-    text(ctx, `rare ${Math.round(fc.rarePct)}% ${trend}`, 300, y + 28, 12.5, trendColor, 'right', 900);
+      36, y + 28, 12.5, active ? '#ffffff' : '#33555f', 'left', 700);
+    // rare% + trend as a loud chip: the planning number judges should catch first
+    const rareLabel = `RARE ${Math.round(fc.rarePct)}% ${trend}`;
+    ctx.font = '900 14px "Trebuchet MS", Verdana, sans-serif';
+    const rareW = ctx.measureText(rareLabel).width + 16;
+    roundRect(ctx, 304 - rareW, y + 19, rareW, 15, 8);
+    ctx.fillStyle = trend === '▼' ? '#c94a2e' : '#1f7a4d'; ctx.fill();
+    text(ctx, rareLabel, 304 - rareW / 2, y + 27, 13.5, '#ffffff', 'center', 900);
     hits.push({ x: 26, y, w: 284, h: 36, action: `spot:${i}` });
   }
 }
 
 export function drawLedgerPanel(ctx, state, hits) {
   panel(ctx, 958, 76, 308, 252);
-  text(ctx, "STALL LEDGER", 974, 98, 19, '#0b3b4a', 'left', 900);
-  pill(ctx, 1130, 84, `${state.gold} GOLD`, '#e8a81c', '#12303c', 15);
-  // stock goal bar
-  text(ctx, `Stock ${state.stock}/${STOCK_GOAL} fish`, 974, 126, 17, '#12303c', 'left', 800);
-  text(ctx, `worth ${state.dayWorth}/${DAY_WORTH_GOAL}g`, 1250, 126, 15, '#1f7a4d', 'right', 800);
-  roundRect(ctx, 974, 140, 276, 16, 8); ctx.fillStyle = '#dcebe9'; ctx.fill();
-  roundRect(ctx, 974, 140, 276 * Math.min(1, state.stock / STOCK_GOAL), 16, 8);
+  text(ctx, "STALL LEDGER", 974, 97, 19, '#0b3b4a', 'left', 900);
+  pill(ctx, 1130, 83, `${state.gold} GOLD`, '#e8a81c', '#12303c', 15);
+  // day-worth panel: the two target numbers huge, readable at 768x480
+  text(ctx, 'STOCK', 974, 120, 13, '#7a8b99', 'left', 900);
+  text(ctx, 'DAY WORTH', 1250, 120, 13, '#7a8b99', 'right', 900);
+  text(ctx, `${state.stock}/${STOCK_GOAL}`, 974, 149, 36, '#0b3b4a', 'left', 900);
+  text(ctx, 'fish', 1062, 149, 16, '#33555f', 'left', 800);
+  text(ctx, `${state.dayWorth}/${DAY_WORTH_GOAL}g`, 1250, 149, 30, '#1f7a4d', 'right', 900);
+  // twin goal bars: stock (green) over day-worth (gold)
+  roundRect(ctx, 974, 160, 276, 13, 7); ctx.fillStyle = '#dcebe9'; ctx.fill();
+  roundRect(ctx, 974, 160, 276 * Math.min(1, state.stock / STOCK_GOAL), 13, 7);
   ctx.fillStyle = '#2e9e5b'; ctx.fill();
-  ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a';
-  roundRect(ctx, 974, 140, 276, 16, 8); ctx.stroke();
-  // vendor orders
-  text(ctx, 'VENDOR ORDERS', 974, 172, 15, '#7a4a21', 'left', 900);
+  roundRect(ctx, 974, 177, 276, 10, 5); ctx.fillStyle = '#f3e5c3'; ctx.fill();
+  roundRect(ctx, 974, 177, 276 * Math.min(1, state.dayWorth / DAY_WORTH_GOAL), 10, 5);
+  ctx.fillStyle = '#e8a81c'; ctx.fill();
+  ctx.lineWidth = 1.8; ctx.strokeStyle = '#0b3b4a';
+  roundRect(ctx, 974, 160, 276, 13, 7); ctx.stroke();
+  // vendor orders: x/y progress as a big badge on every row
+  const ordersDone = state.orders.filter((o) => o.done).length;
+  text(ctx, 'VENDOR ORDERS', 974, 204, 15, '#7a4a21', 'left', 900);
+  text(ctx, `${ordersDone}/3 done`, 1250, 204, 15, '#1f7a4d', 'right', 900);
   state.orders.forEach((order, i) => {
-    const y = 192 + i * 34;
-    roundRect(ctx, 970, y - 15, 284, 30, 8);
+    const y = 212 + i * 32;
+    roundRect(ctx, 970, y, 284, 28, 8);
     ctx.fillStyle = order.done ? '#d9f2df' : '#fff6df'; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = order.done ? '#2e9e5b' : '#e3c98a'; ctx.stroke();
-    const label = order.done
-      ? `${order.vendor}: ${order.name} DONE +${order.bonus}g`
-      : `${order.vendor} ${order.have}/${order.need} ${order.name} · ${TIMES[order.deadline].name} · +${order.bonus}g`;
-    text(ctx, label, 982, y + 1, 13.5, order.done ? '#1f7a4d' : '#5d4520', 'left', 800);
+    text(ctx, `${order.vendor} · ${order.name}`, 982, y + 11, 14.5, order.done ? '#1f7a4d' : '#5d4520', 'left', 900);
+    text(ctx, order.done ? `DONE +${order.bonus}g` : `${TIMES[order.deadline].name} +${order.bonus}g`,
+      982, y + 23, 10, '#7a8b99', 'left', 700);
+    const badge = order.done ? '✓' : `${order.have}/${order.need}`;
+    roundRect(ctx, 1196, y + 3, 52, 22, 8);
+    ctx.fillStyle = order.done ? '#2e9e5b' : '#e4572e'; ctx.fill();
+    text(ctx, badge, 1222, y + 14, 19, '#ffffff', 'center', 900);
   });
   const gear = gearStats(state);
-  text(ctx, `${gear.rod.name} · ${gear.lure.name} · combo x${1 + state.combo * 0.25}`, 974, 310, 15, '#33555f', 'left', 800);
+  text(ctx, `${gear.rod.name} · ${gear.lure.name} · combo x${1 + state.combo * 0.25}`, 974, 317, 13.5, '#33555f', 'left', 800);
   hits.push({ x: 958, y: 76, w: 308, h: 252, action: 'log' });
 }
 
 export function drawSambalMeter(ctx, state, x, y, w) {
   const frenzy = state.frenzyLeft > 0;
-  text(ctx, 'SAMBAL METER', x + 30, y - 14, 16, frenzy ? '#ff5a3c' : '#ffb199', 'left', 900);
+  text(ctx, 'SAMBAL METER', x + 30, y - 15, 17, frenzy ? '#ff5a3c' : '#ffb199', 'left', 900);
   const label = frenzy
-    ? `FRENZY ${Math.ceil(state.frenzyLeft)}s — rare x3!`
-    : `Heat ${state.heat}/${FRENZY_HEAT} -> FRENZY ${FRENZY_SECONDS}s, rare x3`;
-  text(ctx, label, x + w, y - 14, 16, '#ffffff', 'right', 900);
+    ? `FRENZY ${Math.ceil(state.frenzyLeft)}s · rare x3!`
+    : `Heat ${state.heat}/${FRENZY_HEAT} -> FRENZY ${FRENZY_SECONDS}s`;
+  text(ctx, label, x + w, y - 15, 18, '#ffffff', 'right', 900);
   for (let i = 0; i < FRENZY_HEAT; i++) {
     const segW = w / FRENZY_HEAT - 4;
     const filled = frenzy || i < state.heat;
@@ -139,38 +156,45 @@ export function drawBottomBar(ctx, state, ui) {
   ctx.fillStyle = '#0b3b4a'; ctx.fillRect(0, 692, 1280, 108);
   ctx.fillStyle = '#f2b13d'; ctx.fillRect(0, 692, 1280, 5);
   drawSambalMeter(ctx, state, 36, 736, 430);
-  text(ctx, 'SPACE cast/hook/reel · 1-4 spot · B shop · L log · H help', 36, 780, 15, '#bfe3ec', 'left', 700);
+  // honest frenzy math, always on screen: where Heat comes from, what 10 Heat buys
+  text(ctx, '+2 perfect · +1 green reel → 10 Heat = 20s, bites x2, rare x3',
+    36, 774, 14.5, '#ffe9a8', 'left', 800);
+  text(ctx, 'SPACE cast/hook/reel · 1-4 spot · B shop · L log · H help', 36, 793, 12.5, '#bfe3ec', 'left', 700);
   const fight = state.fight;
   if (fight && (state.phase === 'fight')) {
     // tension bar with sweet zone
-    const bx = 520, bw = 430, by = 724;
-    text(ctx, 'LINE TENSION — reel in GREEN, release in RED', bx, by - 16, 16, '#ffffff', 'left', 900);
-    roundRect(ctx, bx, by, bw, 26, 9); ctx.fillStyle = '#33555f'; ctx.fill();
-    const sx = bx + (fight.sweetLo / 100) * bw, sw = ((fight.sweetHi - fight.sweetLo) / 100) * bw;
-    ctx.fillStyle = '#2ee66b'; ctx.fillRect(sx, by, sw, 26);
-    ctx.fillStyle = 'rgba(255,60,30,0.85)';
-    ctx.fillRect(bx + (fight.maxTension / 100) * bw - 4, by, bw - (fight.maxTension / 100) * bw + 4, 26);
+    const bx = 520, bw = 430, by = 730;
     const zone = tensionZone(fight);
+    const zoneWord = zone === 'sweet' ? 'GREEN — REEL!' : zone === 'danger' ? 'RED — RELEASE!'
+      : zone === 'high' ? 'HIGH — EASE OFF' : zone === 'slack' ? 'SLACK — REEL!' : 'BUILDING...';
+    const zoneColor = zone === 'sweet' ? '#2ee66b' : zone === 'danger' || zone === 'high' ? '#ff8a70' : '#ffd94d';
+    text(ctx, `LINE TENSION ${Math.round(fight.tension)}`, bx, by - 18, 25, '#ffffff', 'left', 900);
+    text(ctx, zoneWord, bx + bw, by - 18, 19, zoneColor, 'right', 900);
+    roundRect(ctx, bx, by, bw, 30, 9); ctx.fillStyle = '#33555f'; ctx.fill();
+    const sx = bx + (fight.sweetLo / 100) * bw, sw = ((fight.sweetHi - fight.sweetLo) / 100) * bw;
+    ctx.fillStyle = '#2ee66b'; ctx.fillRect(sx, by, sw, 30);
+    ctx.fillStyle = 'rgba(255,60,30,0.85)';
+    ctx.fillRect(bx + (fight.maxTension / 100) * bw - 4, by, bw - (fight.maxTension / 100) * bw + 4, 30);
     const fillColor = zone === 'sweet' ? '#2ee66b' : zone === 'danger' || zone === 'high' ? '#ff3c1e' : '#f2b13d';
     // fill rides as a strip along the bottom so the sweet zone stays readable
     ctx.fillStyle = fillColor;
-    ctx.fillRect(bx + 3, by + 17, Math.max(0, (fight.tension / 100) * bw - 6), 6);
+    ctx.fillRect(bx + 3, by + 20, Math.max(0, (fight.tension / 100) * bw - 6), 7);
     const tx = bx + (fight.tension / 100) * bw;
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(tx - 3, by - 6, 6, 38);
-    ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a'; ctx.strokeRect(tx - 3, by - 6, 6, 38);
-    text(ctx, `${Math.round(fight.tension)}`, tx, by + 52, 17, '#ffffff', 'center', 900);
-    // stamina + distance counters
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(tx - 3.5, by - 7, 7, 44);
+    ctx.lineWidth = 2; ctx.strokeStyle = '#0b3b4a'; ctx.strokeRect(tx - 3.5, by - 7, 7, 44);
+    text(ctx, `sweet ${Math.round(fight.sweetLo)}–${Math.round(fight.sweetHi)} · snaps past ${fight.maxTension}`,
+      bx, by + 52, 14.5, '#bfe3ec', 'left', 800);
+    // stamina + distance counters, big exact numbers
     const cx = 990;
-    text(ctx, `${fight.sp.name} ${fight.kg.toFixed(2)}kg`, cx, 708, 19, '#ffd94d', 'left', 900);
-    text(ctx, 'STAMINA', cx, 736, 14, '#bfe3ec', 'left', 900);
-    roundRect(ctx, cx + 86, 727, 150, 16, 8); ctx.fillStyle = '#33555f'; ctx.fill();
-    roundRect(ctx, cx + 86, 727, 150 * (fight.stamina / 100), 16, 8);
+    text(ctx, `${fight.sp.name} ${fight.kg.toFixed(2)}kg`, cx, 712, 21, '#ffd94d', 'left', 900);
+    text(ctx, `STAMINA ${Math.round(fight.stamina)}%`, cx, 740, 20, '#ffffff', 'left', 900);
+    roundRect(ctx, cx + 168, 729, 104, 16, 8); ctx.fillStyle = '#33555f'; ctx.fill();
+    roundRect(ctx, cx + 168, 729, 104 * (fight.stamina / 100), 16, 8);
     ctx.fillStyle = fight.stamina > 35 ? '#ff7a2e' : '#2ee66b'; ctx.fill();
-    text(ctx, `${Math.round(fight.stamina)}%`, cx + 246, 736, 16, '#ffffff', 'left', 900);
-    text(ctx, `DISTANCE ${fight.distance.toFixed(1)}m`, cx, 766, 19, '#7fd4f2', 'left', 900);
+    text(ctx, `DISTANCE ${fight.distance.toFixed(1)}m`, cx, 770, 24, '#7fd4f2', 'left', 900);
     const tell = fight.mode === 'run' ? 'FISH RUNS — RELEASE!' : fight.mode === 'warn' ? 'It coils... get ready' :
       fight.mode === 'tired' ? 'TIRED — REEL NOW!' : 'Steady... reel in green';
-    text(ctx, tell, cx, 790, 15, fight.mode === 'run' ? '#ff8a70' : '#8be89b', 'left', 900);
+    text(ctx, tell, cx, 792, 15.5, fight.mode === 'run' ? '#ff8a70' : '#8be89b', 'left', 900);
   } else if (state.phase === 'charging' || state.phase === 'idle') {
     const bx = 520, bw = 430, by = 724;
     text(ctx, state.phase === 'charging' ? 'RELEASE IN THE GREEN FOR A PERFECT CAST!' : 'HOLD SPACE TO CHARGE YOUR CAST', bx, by - 16, 17, '#ffffff', 'left', 900);

@@ -5,8 +5,10 @@
 [![reward](https://make.fun/badge/best-fishing-game-20261213-1200/banakaba619-pecut/mimis-morning-catch/reward.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200?utm_source=github&utm_medium=readme&utm_campaign=best-fishing-game-20261213-1200)
 
 Mimi the orange tabby fishes at dawn to stock her market stall before the bell.
-A bright Indonesian morning-market fishing game: 1 cat, 24 species, 4 spots,
-4 times of day, 3 weathers, 1 boss (Raja Gurame) — and a sambal meter.
+A bright Indonesian morning-market fishing game: 1 cat, 24 species + 1 boss
+(Raja Gurame), 4 spots, 4 times of day, 3 weathers, 12 gear pieces, 3 vendor
+orders, stock goal 12 fish — and a sambal meter (10 Heat = 20s FEEDING FRENZY,
+bites x2, rare species x3).
 
 ## How to play
 
