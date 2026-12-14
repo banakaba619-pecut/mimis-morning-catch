@@ -66,8 +66,8 @@ export function drawSkyAndMarket(ctx, state, t) {
     ctx.fillStyle = flagColors[i % 5];
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 20, y + 2); ctx.lineTo(x + 10, y + 20); ctx.fill();
   }
-  panel(ctx, 700, 176, 180, 34, 'rgba(255,250,235,0.92)');
-  text(ctx, 'PASAR PAGI', 790, 194, 20, '#0b3b4a', 'center', 900);
+  panel(ctx, 700, 204, 180, 34, 'rgba(255,250,235,0.92)');
+  text(ctx, 'PASAR PAGI', 790, 222, 20, '#0b3b4a', 'center', 900);
   if (state.weather === 'drizzle') drawRain(ctx, t);
   if (state.weather === 'windy') drawWind(ctx, t);
 }
@@ -482,9 +482,9 @@ export function drawShadow(ctx, x, y, size, alpha = 0.4) {
 }
 
 // Mimi talks during the fight: short, readable, tail pointing at her head.
-export function drawSpeechBubble(ctx, str, cx, cy, tailX, tailY) {
-  ctx.font = '900 17px "Trebuchet MS", Verdana, sans-serif';
-  const w = ctx.measureText(str).width + 30, h = 36;
+export function drawSpeechBubble(ctx, str, cx, cy, tailX, tailY, size = 17) {
+  ctx.font = `900 ${size}px "Trebuchet MS", Verdana, sans-serif`;
+  const w = ctx.measureText(str).width + 30, h = size + 24;
   ctx.save();
   ctx.shadowColor = 'rgba(6,50,66,0.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
   ctx.fillStyle = '#fffdf4';
@@ -496,7 +496,7 @@ export function drawSpeechBubble(ctx, str, cx, cy, tailX, tailY) {
   ctx.shadowBlur = 0; ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b3b4a';
   roundRect(ctx, cx - w / 2, cy - h / 2, w, h, 16); ctx.stroke();
   ctx.restore();
-  text(ctx, str, cx, cy + 1, 17, '#0b3b4a', 'center', 900);
+  text(ctx, str, cx, cy + 1, size, '#0b3b4a', 'center', 900);
 }
 
 export function drawSplash(ctx, x, y, t, big = false) {

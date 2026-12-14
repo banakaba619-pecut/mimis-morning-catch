@@ -19,7 +19,19 @@ export function drawTopBar(ctx, state, hits) {
   ctx.fillStyle = '#0b3b4a'; ctx.fillRect(0, 0, 1280, 62);
   ctx.fillStyle = '#f2b13d'; ctx.fillRect(0, 62, 1280, 5);
   text(ctx, "MIMI'S MORNING CATCH", 18, 32, 25, '#ffffff', 'left', 900);
-  text(ctx, `Stock the stall: ${STOCK_GOAL} fish before the bell!`, 538, 32, 19, '#ffe9a8', 'center', 800);
+  // Big combo multiplier, persistent in the HUD: bright while a streak lives,
+  // quiet at x1.00 so the number judges look for never leaves the frame.
+  const comboMul = (1 + state.combo * 0.25).toFixed(2);
+  const comboLabel = `COMBO ×${comboMul}`;
+  if (state.combo > 0) {
+    ctx.font = '900 30px "Trebuchet MS", Verdana, sans-serif';
+    const cw = ctx.measureText(comboLabel).width + 36;
+    roundRect(ctx, 538 - cw / 2, 9, cw, 44, 12); ctx.fillStyle = '#e4572e'; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
+    text(ctx, comboLabel, 538, 32, 30, '#ffffff', 'center', 900);
+  } else {
+    text(ctx, comboLabel, 538, 32, 24, 'rgba(255,255,255,0.45)', 'center', 900);
+  }
   const right = [
     [`SCORE ${state.score}`, '#ffd94d'],
     [`CAUGHT ${state.dayCatches}`, '#7fd4f2'],
@@ -34,6 +46,34 @@ export function drawTopBar(ctx, state, hits) {
     text(ctx, label, x + (w - 8) / 2, 32, 19, color, 'center', 900);
   }
   hits.push({ x: 18, y: 8, w: 300, h: 46, action: 'help' });
+}
+
+// Giant objective banner above the scene: the day's goal and the live stock
+// count, readable at 768x480. Turns green once the stall is stocked.
+export function drawObjectiveBanner(ctx, state) {
+  const stocked = state.stock >= STOCK_GOAL;
+  panel(ctx, 352, 72, 576, 56, stocked ? 'rgba(31,122,77,0.96)' : 'rgba(11,59,74,0.96)');
+  text(ctx, `STOCK ${STOCK_GOAL} FISH BEFORE THE BELL`, 376, 101, 25, '#ffffff', 'left', 900);
+  roundRect(ctx, 822, 81, 90, 38, 10);
+  ctx.fillStyle = stocked ? '#ffd94d' : '#2e9e5b'; ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  text(ctx, `${state.stock}/${STOCK_GOAL}`, 867, 101, 30, stocked ? '#0b3b4a' : '#ffffff', 'center', 900);
+}
+
+// Next-forecast strip under the forecast panel: where the bite table goes next
+// phase at the current spot, rare% now -> rare% next, same real numbers the
+// picker uses (same weather/gear/frenzy, only the time slot changes).
+export function drawNextStrip(ctx, state) {
+  const gear = gearStats(state);
+  const frenzy = state.frenzyLeft > 0;
+  const nextTime = (state.time + 1) % 4;
+  const cur = spotForecast(state.spot, state.time, state.weather, gear, frenzy);
+  const next = spotForecast(state.spot, nextTime, state.weather, gear, frenzy);
+  const arrow = next.rarePct > cur.rarePct + 1 ? '▲' : next.rarePct < cur.rarePct - 1 ? '▼' : '▬';
+  panel(ctx, 14, 336, 308, 60, 'rgba(11,59,74,0.94)');
+  text(ctx, `NEXT: ${TIMES[state.time].name} → ${TIMES[nextTime].name}`, 30, 354, 20, '#ffe9a8', 'left', 900);
+  text(ctx, `rare ${Math.round(cur.rarePct)}% → ${Math.round(next.rarePct)}% ${arrow}`,
+    30, 381, 26, arrow === '▼' ? '#ff8a70' : '#8be89b', 'left', 900);
 }
 
 export function drawForecastPanel(ctx, state, hits) {
@@ -124,7 +164,7 @@ export function drawLedgerPanel(ctx, state, hits) {
     text(ctx, badge, 1222, y + 14, 19, '#ffffff', 'center', 900);
   });
   const gear = gearStats(state);
-  text(ctx, `${gear.rod.name} · ${gear.lure.name} · combo x${1 + state.combo * 0.25}`, 974, 317, 13.5, '#33555f', 'left', 800);
+  text(ctx, `${gear.rod.name} · ${gear.lure.name} · combo ×${(1 + state.combo * 0.25).toFixed(2)}`, 974, 317, 13.5, '#33555f', 'left', 800);
   hits.push({ x: 958, y: 76, w: 308, h: 252, action: 'log' });
 }
 

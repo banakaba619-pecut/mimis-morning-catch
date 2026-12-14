@@ -6,7 +6,7 @@ import { pickSpecies, rollWeight, fishValue, spotForecast } from './bite-table.j
 import { speciesById } from './species-data.js';
 import { startFight, updateFight, tensionZone } from './fight.js';
 import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawSpeechBubble, panel, text } from './scene-art.js';
-import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, pill } from './hud.js';
+import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, drawObjectiveBanner, drawNextStrip, pill } from './hud.js';
 import { drawTitle, drawLogBook, drawShop, drawHelp, drawLandedCard, drawDayEnd, drawPaused } from './panels.js';
 import { sfx, unlockAudio, setMuted } from './audio.js';
 import { clamp, lerp } from './rng.js';
@@ -86,7 +86,7 @@ function hookFish() {
   if (perfect) {
     state.combo += 1;
     state.bestCombo = Math.max(state.bestCombo, state.combo);
-    floater(cast.bobX, cast.bobY - 86, `PERFECT HOOK! combo x${1 + state.combo * 0.25}`, '#2ee66b', 25);
+    floater(cast.bobX, cast.bobY - 86, `PERFECT HOOK! combo ×${(1 + state.combo * 0.25).toFixed(2)}`, '#2ee66b', 25);
     frenzyCheck(addHeat(state, 2));
   } else {
     floater(cast.bobX, cast.bobY - 86, 'HOOKED!', '#ffd94d', 27);
@@ -259,7 +259,7 @@ function update(dt) {
     if (sweetMark > (ui.sweetMark || 0)) {
       ui.sweetMark = sweetMark;
       if (sweetMark >= 1) floater(state.fight.fishX - 40, state.fight.fishY - 128,
-        `+PERFECT combo x${1 + state.combo * 0.25}`, '#2ee66b', 25);
+        `+PERFECT combo ×${(1 + state.combo * 0.25).toFixed(2)}`, '#2ee66b', 25);
     }
     if (result !== 'fighting') endFight(result);
   }
@@ -323,12 +323,16 @@ function render() {
     : state.phase === 'charging' ? ui.power / 160 : 0.18;
   const strain = state.phase === 'fight' && fight ? clamp(fight.tension / 100, 0, 1) : 0;
   const tip = drawMimi(ctx, 248, 518, t, bend, ui.reeling, strain);
-  if (state.phase === 'fight' && fight) {
+  // Mimi calls the frenzy herself: during FEEDING FRENZY her bubble names the
+  // boss surfacing, big enough to read at 768x480; otherwise fight tells.
+  if (state.frenzyLeft > 0 && ['idle', 'charging', 'waiting', 'bite', 'fight'].includes(state.phase)) {
+    drawSpeechBubble(ctx, 'Raja surfaces!', 132, 429, 242, 452, 22);
+  } else if (state.phase === 'fight' && fight) {
     const line = fight.mode === 'run' ? 'Hang on...!' : fight.mode === 'warn' ? 'Easy... easy...'
       : fight.mode === 'tired' ? 'Got you now!' : 'Reel in the green!';
-    drawSpeechBubble(ctx, line, 138, 374, 228, 412);
+    drawSpeechBubble(ctx, line, 140, 424, 242, 452);
   } else if (state.phase === 'bite') {
-    drawSpeechBubble(ctx, 'BITE!', 138, 374, 228, 412);
+    drawSpeechBubble(ctx, 'BITE!', 140, 424, 242, 452);
   }
   // line + bobber / fish
   if (state.phase === 'casting' && cast) {
@@ -378,20 +382,22 @@ function render() {
   drawTopBar(ctx, state, hits);
   if (state.phase !== 'title') {
     drawForecastPanel(ctx, state, hits);
+    drawNextStrip(ctx, state);
     drawLedgerPanel(ctx, state, hits);
     drawBottomBar(ctx, state, ui);
+    drawObjectiveBanner(ctx, state);
   }
   if (state.frenzyLeft > 0 && state.phase !== 'title') {
     // peak-moment banner: the signature event, huge, with its counter and math
-    panel(ctx, 352, 72, 576, 70, 'rgba(224,46,30,0.96)');
-    text(ctx, `FEEDING FRENZY ${Math.ceil(state.frenzyLeft)}s`, 640, 102, 34, '#ffffff', 'center', 900);
-    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 640, 128, 16.5, '#ffe9a8', 'center', 900);
+    panel(ctx, 352, 136, 576, 64, 'rgba(224,46,30,0.96)');
+    text(ctx, `FEEDING FRENZY ${Math.ceil(state.frenzyLeft)}s`, 640, 164, 34, '#ffffff', 'center', 900);
+    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 640, 190, 16.5, '#ffe9a8', 'center', 900);
   } else if (fight && state.phase === 'fight' && fight.sp.id === 'raja') {
-    panel(ctx, 392, 72, 496, 62, 'rgba(146,96,10,0.96)');
-    text(ctx, `RAJA GURAME ${fight.kg.toFixed(2)}kg — BOSS!`, 640, 104, 28, '#ffffff', 'center', 900);
+    panel(ctx, 392, 136, 496, 62, 'rgba(146,96,10,0.96)');
+    text(ctx, `RAJA GURAME ${fight.kg.toFixed(2)}kg — BOSS!`, 640, 168, 28, '#ffffff', 'center', 900);
   } else if (state.message && t < state.messageUntil && state.phase !== 'title' && !state.panel) {
-    panel(ctx, 340, 76, 600, 48, 'rgba(11,59,74,0.92)');
-    text(ctx, state.message, 640, 101, 18.5, '#ffe9a8', 'center', 800);
+    panel(ctx, 340, 140, 600, 48, 'rgba(11,59,74,0.92)');
+    text(ctx, state.message, 640, 165, 18.5, '#ffe9a8', 'center', 800);
   }
   if (state.phase === 'landed') drawLandedCard(ctx, state, t);
   if (state.phase === 'dayend') drawDayEnd(ctx, state, hits);
@@ -443,7 +449,7 @@ function setupShot(name) {
     state.fight = startFight(sp, 7.8, 19, gearStats(state), DIFFICULTIES[1], state.rng);
     Object.assign(state.fight, { distance: 6.8, stamina: 38, tension: 56, mode: 'tired', fishX: 818, fishY: 478, jump: -46, sweetTime: 2.4 });
     state.phase = 'fight'; ui.reeling = true;
-    seedJuice(818, 528, '+PERFECT combo x2.25', 552, 378);
+    seedJuice(818, 528, '+PERFECT combo ×2.25', 552, 378);
   } else if (name === 'log') {
     state.time = 2; state.weather = 'sunny';
     state.dayCatches = 11; state.catches = 47; state.stock = 11;
@@ -472,7 +478,7 @@ function setupShot(name) {
     state.fight = startFight(sp, 8.6, 19, gearStats(state), DIFFICULTIES[1], state.rng);
     Object.assign(state.fight, { distance: 12.6, stamina: 62, tension: 71, mode: 'run', fishX: 830, fishY: 468, jump: -58 });
     state.phase = 'fight';
-    seedJuice(830, 528, '+PERFECT combo x2.25', 648, 392);
+    seedJuice(830, 528, '+PERFECT combo ×2.25', 648, 392);
   }
 }
 // Frozen-frame juice for screenshots: the same droplets/floater live play spawns.
@@ -503,7 +509,10 @@ window.__mimi = {
   snapshot: () => ({ phase: state.phase, panel: state.panel, catches: state.catches, dayCatches: state.dayCatches,
     gold: state.gold, dayWorth: state.dayWorth, stock: state.stock, heat: state.heat,
     frenzyLeft: state.frenzyLeft, score: state.score, spot: state.spot, time: state.time,
-    weather: state.weather, logFound: Object.keys(state.log).length,
+    weather: state.weather, logFound: Object.keys(state.log).length, combo: state.combo,
+    comboMul: +(1 + state.combo * 0.25).toFixed(2),
+    rarePct: Math.round(spotForecast(state.spot, state.time, state.weather, gearStats(state), state.frenzyLeft > 0).rarePct),
+    nextRarePct: Math.round(spotForecast(state.spot, (state.time + 1) % 4, state.weather, gearStats(state), state.frenzyLeft > 0).rarePct),
     fight: state.fight ? { sp: state.fight.sp.id, tension: Math.round(state.fight.tension),
       stamina: Math.round(state.fight.stamina), distance: +state.fight.distance.toFixed(1), mode: state.fight.mode } : null }),
 };
