@@ -7,8 +7,11 @@
 Mimi the orange tabby fishes at dawn to stock her market stall before the bell.
 A bright Indonesian morning-market fishing game: 1 cat, 24 species + 1 boss
 (Raja Gurame), 4 spots, 4 times of day, 3 weathers, 12 gear pieces, 3 vendor
-orders, stock goal 12 fish — and a sambal meter (10 Heat = 20s FEEDING FRENZY,
-bites x2, rare species x3).
+quests on the harbour quest board, stock goal 12 fish — and a sambal meter
+(10 Heat = 20s FEEDING FRENZY, bites x2, rare species x3, counted per season).
+Days run in a 7-day season: each morning's day-worth banks toward a 4500g
+season total, then the season rolls over. The derby tracks your heaviest
+landed fish each season against a 7.80kg target.
 
 ## How to play
 
@@ -23,8 +26,13 @@ bites x2, rare species x3).
   multiplier (perfect hooks build it, +0.25 each).
 - **Sambal Meter** — perfect casts, hooks and green reels build Heat. At 10 Heat:
   FEEDING FRENZY for 20s — double bites, rare species ×3, the Raja surfaces.
-- **Stall** — stock 12 fish, fill 3 vendor orders, chase 900g of day-worth, spend gold
-  on gear (B: rod/line/bait/lure), fill the 25-species log book (L).
+- **Stall** — stock 12 fish, fill 3 vendor quests (big x/y badges on the quest
+  board), chase 900g of day-worth, spend gold on gear (B: rod/line/bait/lure),
+  fill the 25-species log book (L).
+- **Season & derby** — DAY x/7 strip with day pips and live season worth
+  (banked days + today); after day 7 a new season starts and the derby resets.
+  Land a fish over 7.80kg to win the heaviest-fish derby. The permanent
+  FRENZY ×3 RARE chip counts frenzies this season and shows the live countdown.
 
 Keys: SPACE cast/hook/reel · 1–4 spot · B shop · L log · H help · P pause · M mute.
 Mouse works too: hold to charge/reel, click spots and shop tiers.

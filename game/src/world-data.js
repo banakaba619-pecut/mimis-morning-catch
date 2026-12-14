@@ -46,3 +46,6 @@ export const DAY_WORTH_GOAL = 900; // gold of day-worth for a perfect morning
 export const PHASE_SECONDS = 80;   // real seconds per time of day
 export const FRENZY_HEAT = 10;
 export const FRENZY_SECONDS = 20;
+export const SEASON_DAYS = 7;        // a season is seven market mornings, then it rolls over
+export const SEASON_WORTH_GOAL = 4500; // banked day-worth across the 7-day season
+export const DERBY_TARGET_KG = 7.8;  // derby: land a fish heavier than 7.80kg this season

@@ -1,9 +1,10 @@
 // HUD: top bar, forecast panel, ledger panel, bottom fight bar. Numbers first, big and
 // high-contrast, kept out of the water so the catch stays the centre of the frame.
 import { panel, roundRect, text, drawFish } from './scene-art.js';
-import { SPOTS, TIMES, WEATHERS, STOCK_GOAL, DAY_WORTH_GOAL, FRENZY_HEAT, FRENZY_SECONDS, PHASE_SECONDS } from './world-data.js';
+import { SPOTS, TIMES, WEATHERS, STOCK_GOAL, DAY_WORTH_GOAL, FRENZY_HEAT, FRENZY_SECONDS,
+  PHASE_SECONDS, SEASON_DAYS, SEASON_WORTH_GOAL, DERBY_TARGET_KG } from './world-data.js';
 import { spotForecast } from './bite-table.js';
-import { gearStats } from './game-state.js';
+import { gearStats, seasonTotal } from './game-state.js';
 import { tensionZone } from './fight.js';
 
 export function pill(ctx, x, y, label, fill, color = '#ffffff', size = 15) {
@@ -26,23 +27,31 @@ export function drawTopBar(ctx, state, hits) {
   if (state.combo > 0) {
     ctx.font = '900 30px "Trebuchet MS", Verdana, sans-serif';
     const cw = ctx.measureText(comboLabel).width + 36;
-    roundRect(ctx, 538 - cw / 2, 9, cw, 44, 12); ctx.fillStyle = '#e4572e'; ctx.fill();
+    roundRect(ctx, 478 - cw / 2, 9, cw, 44, 12); ctx.fillStyle = '#e4572e'; ctx.fill();
     ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
-    text(ctx, comboLabel, 538, 32, 30, '#ffffff', 'center', 900);
+    text(ctx, comboLabel, 478, 32, 30, '#ffffff', 'center', 900);
   } else {
-    text(ctx, comboLabel, 538, 32, 24, 'rgba(255,255,255,0.45)', 'center', 900);
+    text(ctx, comboLabel, 478, 32, 24, 'rgba(255,255,255,0.45)', 'center', 900);
   }
   const right = [
-    [`SCORE ${state.score}`, '#ffd94d'],
-    [`CAUGHT ${state.dayCatches}`, '#7fd4f2'],
-    [`DAY WORTH ${state.dayWorth}g`, '#8be89b'],
+    [`SCORE ${state.score}`, '#ffd94d', null],
+    [`CAUGHT ${state.dayCatches}`, '#7fd4f2', null],
   ];
   let x = 1262;
-  for (const [label, color] of right.reverse()) {
+  // Permanent frenzy counter chip: the rare x3 multiplier, how many frenzies
+  // this season, and either the live countdown or the Heat still to build.
+  const frenzyOn = state.frenzyLeft > 0;
+  const frenzyLabel = frenzyOn
+    ? `FRENZY ×3 RARE · #${state.frenzyCount} · ${Math.ceil(state.frenzyLeft)}s`
+    : `FRENZY ×3 RARE · #${state.frenzyCount} · Heat ${state.heat}/${FRENZY_HEAT}`;
+  right.push([frenzyLabel, '#ffffff', frenzyOn ? '#e02e1e' : 'rgba(224,46,30,0.45)']);
+  for (const [label, color, fill] of right.reverse()) {
     ctx.font = '900 19px "Trebuchet MS", Verdana, sans-serif';
     const w = ctx.measureText(label).width + 24;
     x -= w;
-    roundRect(ctx, x, 13, w - 8, 36, 10); ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.fill();
+    roundRect(ctx, x, 13, w - 8, 36, 10);
+    ctx.fillStyle = fill || 'rgba(255,255,255,0.13)'; ctx.fill();
+    if (fill) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffd94d'; ctx.stroke(); }
     text(ctx, label, x + (w - 8) / 2, 32, 19, color, 'center', 900);
   }
   hits.push({ x: 18, y: 8, w: 300, h: 46, action: 'help' });
@@ -86,7 +95,7 @@ export function drawForecastPanel(ctx, state, hits) {
   let px = 30;
   px += pill(ctx, px, 112, `${time.name.toUpperCase()} ${time.clock}`, '#2477c9') + 8;
   px += pill(ctx, px, 112, weather.name.toUpperCase(), state.weather === 'sunny' ? '#e8a81c' : '#5d7d8c') + 8;
-  pill(ctx, px, 112, `DAY ${state.day}`, '#2e9e5b');
+  pill(ctx, px, 112, `DAY ${state.day}/${SEASON_DAYS}`, '#2e9e5b');
   // day clock: four phases of progress toward the market bell
   const dayFrac = (state.time + (1 - state.phaseLeft / PHASE_SECONDS)) / 4;
   roundRect(ctx, 30, 150, 238, 9, 5); ctx.fillStyle = '#dcebe9'; ctx.fill();
@@ -127,52 +136,77 @@ export function drawForecastPanel(ctx, state, hits) {
   }
 }
 
+// Harbour quest board + season ledger: vendor orders as big x/y quest badges,
+// the 7-day season strip, giant day-worth, and the heaviest-fish derby chip.
 export function drawLedgerPanel(ctx, state, hits) {
-  panel(ctx, 958, 76, 308, 252);
-  text(ctx, "STALL LEDGER", 974, 97, 19, '#0b3b4a', 'left', 900);
-  pill(ctx, 1130, 83, `${state.gold} GOLD`, '#e8a81c', '#12303c', 15);
-  // day-worth panel: the two target numbers huge, readable at 768x480
-  text(ctx, 'STOCK', 974, 120, 13, '#7a8b99', 'left', 900);
-  text(ctx, 'DAY WORTH', 1250, 120, 13, '#7a8b99', 'right', 900);
-  text(ctx, `${state.stock}/${STOCK_GOAL}`, 974, 149, 36, '#0b3b4a', 'left', 900);
-  text(ctx, 'fish', 1062, 149, 16, '#33555f', 'left', 800);
-  text(ctx, `${state.dayWorth}/${DAY_WORTH_GOAL}g`, 1250, 149, 30, '#1f7a4d', 'right', 900);
-  // twin goal bars: stock (green) over day-worth (gold)
-  roundRect(ctx, 974, 160, 276, 13, 7); ctx.fillStyle = '#dcebe9'; ctx.fill();
-  roundRect(ctx, 974, 160, 276 * Math.min(1, state.stock / STOCK_GOAL), 13, 7);
-  ctx.fillStyle = '#2e9e5b'; ctx.fill();
-  roundRect(ctx, 974, 177, 276, 10, 5); ctx.fillStyle = '#f3e5c3'; ctx.fill();
-  roundRect(ctx, 974, 177, 276 * Math.min(1, state.dayWorth / DAY_WORTH_GOAL), 10, 5);
+  const X = 950, W = 316;
+  panel(ctx, X, 72, W, 372, 'rgba(255,246,222,0.97)');
+  // wooden board header with pins
+  roundRect(ctx, X + 8, 80, W - 16, 36, 10); ctx.fillStyle = '#8a5a2b'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#5d3a17'; ctx.stroke();
+  for (const px of [X + 22, X + W - 22]) {
+    ctx.fillStyle = '#ffd94d'; ctx.beginPath(); ctx.arc(px, 88, 4.5, 0, 7); ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#5d3a17'; ctx.stroke();
+  }
+  text(ctx, 'QUEST BOARD', X + 36, 99, 20, '#ffffff', 'left', 900);
+  pill(ctx, X + 204, 84, `${state.gold} GOLD`, '#e8a81c', '#12303c', 15);
+  // season strip: DAY x/7, seven day pips, live season worth vs its goal
+  roundRect(ctx, X + 12, 122, W - 24, 40, 10); ctx.fillStyle = '#0b3b4a'; ctx.fill();
+  text(ctx, `DAY ${state.day}/${SEASON_DAYS} · SEASON`, X + 24, 136, 19, '#ffd94d', 'left', 900);
+  text(ctx, `${seasonTotal(state)}/${SEASON_WORTH_GOAL}g`, X + W - 24, 136, 17, '#8be89b', 'right', 900);
+  for (let i = 0; i < SEASON_DAYS; i++) {
+    ctx.beginPath(); ctx.arc(X + 34 + i * 26, 153, 8, 0, 7);
+    ctx.fillStyle = i < state.day - 1 ? '#2ee66b' : i === state.day - 1 ? '#ffd94d' : 'rgba(255,255,255,0.25)';
+    ctx.fill();
+    text(ctx, `${i + 1}`, X + 34 + i * 26, 154, 11, '#0b3b4a', 'center', 900);
+  }
+  text(ctx, `quests done ${state.seasonOrdersDone + state.orders.filter((o) => o.done).length}`,
+    X + W - 24, 154, 13, '#bfe3ec', 'right', 800);
+  // giant day-worth + stock: the two numbers the day is judged by
+  text(ctx, 'DAY WORTH', X + 16, 178, 14, '#7a4a21', 'left', 900);
+  text(ctx, 'STOCK', X + W - 16, 178, 14, '#7a4a21', 'right', 900);
+  text(ctx, `${state.dayWorth}/${DAY_WORTH_GOAL}g`, X + 16, 205, 40, '#1f7a4d', 'left', 900);
+  text(ctx, `${state.stock}/${STOCK_GOAL}`, X + W - 16, 205, 36, '#0b3b4a', 'right', 900);
+  roundRect(ctx, X + 16, 228, W - 32, 12, 6); ctx.fillStyle = '#f3e5c3'; ctx.fill();
+  roundRect(ctx, X + 16, 228, (W - 32) * Math.min(1, state.dayWorth / DAY_WORTH_GOAL), 12, 6);
   ctx.fillStyle = '#e8a81c'; ctx.fill();
   ctx.lineWidth = 1.8; ctx.strokeStyle = '#0b3b4a';
-  roundRect(ctx, 974, 160, 276, 13, 7); ctx.stroke();
-  // vendor orders: x/y progress as a big badge on every row
+  roundRect(ctx, X + 16, 228, W - 32, 12, 6); ctx.stroke();
+  // vendor quests: harbour-board rows, x/y progress as a giant badge
   const ordersDone = state.orders.filter((o) => o.done).length;
-  text(ctx, 'VENDOR ORDERS', 974, 204, 15, '#7a4a21', 'left', 900);
-  text(ctx, `${ordersDone}/3 done`, 1250, 204, 15, '#1f7a4d', 'right', 900);
+  text(ctx, 'VENDOR QUESTS', X + 16, 256, 16, '#7a4a21', 'left', 900);
+  text(ctx, `${ordersDone}/3 done`, X + W - 16, 256, 16, '#1f7a4d', 'right', 900);
   state.orders.forEach((order, i) => {
-    const y = 212 + i * 32;
-    roundRect(ctx, 970, y, 284, 28, 8);
-    ctx.fillStyle = order.done ? '#d9f2df' : '#fff6df'; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = order.done ? '#2e9e5b' : '#e3c98a'; ctx.stroke();
-    text(ctx, `${order.vendor} · ${order.name}`, 982, y + 11, 14.5, order.done ? '#1f7a4d' : '#5d4520', 'left', 900);
-    text(ctx, order.done ? `DONE +${order.bonus}g` : `${TIMES[order.deadline].name} +${order.bonus}g`,
-      982, y + 23, 10, '#7a8b99', 'left', 700);
+    const y = 266 + i * 40;
+    roundRect(ctx, X + 12, y, W - 24, 35, 9);
+    ctx.fillStyle = order.done ? '#d9f2df' : '#fffdf4'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = order.done ? '#2e9e5b' : '#d9b96a'; ctx.stroke();
+    text(ctx, `${order.vendor} · ${order.name}`, X + 24, y + 13, 17, order.done ? '#1f7a4d' : '#5d4520', 'left', 900);
+    text(ctx, order.done ? `DONE +${order.bonus}g` : `by ${TIMES[order.deadline].name} · +${order.bonus}g`,
+      X + 24, y + 28, 11.5, '#7a8b99', 'left', 700);
     const badge = order.done ? '✓' : `${order.have}/${order.need}`;
-    roundRect(ctx, 1196, y + 3, 52, 22, 8);
+    roundRect(ctx, X + W - 88, y + 4, 72, 27, 9);
     ctx.fillStyle = order.done ? '#2e9e5b' : '#e4572e'; ctx.fill();
-    text(ctx, badge, 1222, y + 14, 19, '#ffffff', 'center', 900);
+    ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    text(ctx, badge, X + W - 52, y + 18, 23, '#ffffff', 'center', 900);
   });
-  const gear = gearStats(state);
-  text(ctx, `${gear.rod.name} · ${gear.lure.name} · combo ×${(1 + state.combo * 0.25).toFixed(2)}`, 974, 317, 13.5, '#33555f', 'left', 800);
-  hits.push({ x: 958, y: 76, w: 308, h: 252, action: 'log' });
+  // derby chip: heaviest fish landed this season vs the 7.80kg target
+  const best = state.heaviest ? `${state.heaviest.kg.toFixed(2)}kg` : '—';
+  roundRect(ctx, X + 12, 388, W - 24, 44, 10);
+  ctx.fillStyle = state.derbyWon ? '#1f7a4d' : '#7a3b8f'; ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
+  text(ctx, state.derbyWon ? `DERBY WON · heaviest ${best}` : `DERBY: heaviest fish ${DERBY_TARGET_KG.toFixed(2)}kg`,
+    X + W / 2, 403, 17.5, '#ffffff', 'center', 900);
+  text(ctx, state.derbyWon ? 'target beaten this season!' : `beat it · your best ${best}${state.heaviest ? ' ' + state.heaviest.name : ''}`,
+    X + W / 2, 422, 14.5, '#ffe9a8', 'center', 800);
+  hits.push({ x: X, y: 72, w: W, h: 372, action: 'log' });
 }
 
 export function drawSambalMeter(ctx, state, x, y, w) {
   const frenzy = state.frenzyLeft > 0;
   text(ctx, 'SAMBAL METER', x + 30, y - 15, 17, frenzy ? '#ff5a3c' : '#ffb199', 'left', 900);
   const label = frenzy
-    ? `FRENZY ${Math.ceil(state.frenzyLeft)}s · rare x3!`
+    ? `FRENZY #${state.frenzyCount} · ${Math.ceil(state.frenzyLeft)}s · rare x3!`
     : `Heat ${state.heat}/${FRENZY_HEAT} -> FRENZY ${FRENZY_SECONDS}s`;
   text(ctx, label, x + w, y - 15, 18, '#ffffff', 'right', 900);
   for (let i = 0; i < FRENZY_HEAT; i++) {

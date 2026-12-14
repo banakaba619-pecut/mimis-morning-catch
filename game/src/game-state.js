@@ -1,6 +1,8 @@
-// One market morning: clock, weather, ledger, orders, log book, sambal heat and frenzy.
+// One market morning inside a 7-day season: clock, weather, quest board, ledger,
+// log book, sambal heat, frenzy counter and the heaviest-fish derby.
 import { makeRng } from './rng.js';
-import { GEAR, VENDORS, STOCK_GOAL, PHASE_SECONDS, FRENZY_HEAT, FRENZY_SECONDS } from './world-data.js';
+import { GEAR, VENDORS, STOCK_GOAL, PHASE_SECONDS, FRENZY_HEAT, FRENZY_SECONDS,
+  SEASON_DAYS, DERBY_TARGET_KG } from './world-data.js';
 import { SPECIES } from './species-data.js';
 
 export function gearStats(state) {
@@ -27,7 +29,11 @@ export function makeOrders(rng) {
 export function createGame(seedText, difficultyIndex) {
   const rng = makeRng(seedText);
   const state = {
-    seedText, rng, difficultyIndex, day: 1,
+    seedText, rng, difficultyIndex, day: 1, season: 1,
+    // season ledger: banked = finished days only; today's dayWorth rides on top live
+    seasonBanked: 0, seasonOrdersDone: 0, seasonStars: 0, seasonCatches: 0,
+    frenzyCount: 0, dayFrenzyCount: 0,
+    heaviest: null, derbyWon: false, // derby: heaviest landed fish this season vs 7.80kg
     spot: 1, time: 1, weather: 'sunny', phaseLeft: PHASE_SECONDS,
     phase: 'title', panel: null, paused: false, muted: false,
     gold: 60, score: 0, catches: 0, dayCatches: 0, dayWorth: 0, stock: 0,
@@ -44,7 +50,7 @@ export function startDay(state) {
   state.weather = state.rng.pick(['sunny', 'sunny', 'drizzle', 'windy']);
   state.phaseLeft = PHASE_SECONDS;
   state.dayCatches = 0; state.dayWorth = 0; state.stock = 0;
-  state.heat = 0; state.frenzyLeft = 0; state.combo = 0;
+  state.heat = 0; state.frenzyLeft = 0; state.combo = 0; state.dayFrenzyCount = 0;
   state.orders = makeOrders(state.rng);
   state.cast = null; state.fight = null; state.landed = null;
 }
@@ -67,9 +73,37 @@ export function addHeat(state, amount) {
   if (state.heat >= FRENZY_HEAT) {
     state.frenzyLeft = FRENZY_SECONDS;
     state.heat = 0;
+    state.frenzyCount += 1;    // permanent season counter behind the FRENZY chip
+    state.dayFrenzyCount += 1;
     return true;
   }
   return false;
+}
+
+// Live season worth: finished days banked + today's day-worth so far.
+export function seasonTotal(state) {
+  return state.seasonBanked + state.dayWorth;
+}
+
+// Bank today into the season and move on. After day 7 the season rolls over:
+// season number up, day back to 1, season ledger + derby + frenzy counter reset.
+// Returns 'day' or 'season' so the caller can announce it. Call before startDay().
+export function advanceDay(state) {
+  const verdict = dayVerdict(state);
+  state.seasonBanked += state.dayWorth;
+  state.seasonOrdersDone += verdict.ordersDone;
+  state.seasonStars += verdict.stars;
+  state.seasonCatches += state.dayCatches;
+  if (state.day >= SEASON_DAYS) {
+    state.season += 1;
+    state.day = 1;
+    state.seasonBanked = 0; state.seasonOrdersDone = 0;
+    state.seasonStars = 0; state.seasonCatches = 0;
+    state.frenzyCount = 0; state.heaviest = null; state.derbyWon = false;
+    return 'season';
+  }
+  state.day += 1;
+  return 'day';
 }
 
 // Records a landed fish everywhere it counts: log, ledger, stock, orders, score, heat.
@@ -94,8 +128,14 @@ export function recordCatch(state, sp, kg, value, perfect) {
       }
     }
   }
+  // derby: track the heaviest fish actually landed this season
+  const isHeaviest = !state.heaviest || kg > state.heaviest.kg;
+  if (isHeaviest) state.heaviest = { kg, name: sp.name };
+  const derbyJustWon = !state.derbyWon && kg > DERBY_TARGET_KG;
+  if (derbyJustWon) state.derbyWon = true;
   const frenzyStarted = addHeat(state, 1 + (gearStats(state).bait.heatBonus || 0));
-  return { gained, isRecord, finished, frenzyStarted, stockGoalHit: state.stock === STOCK_GOAL };
+  return { gained, isRecord, finished, frenzyStarted, isHeaviest, derbyJustWon,
+    stockGoalHit: state.stock === STOCK_GOAL };
 }
 
 export function dayVerdict(state) {

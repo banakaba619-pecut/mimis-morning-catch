@@ -1,12 +1,13 @@
 // Mimi's Morning Catch — main loop, input and phase flow.
 // Cast, read the shadow, hook on the bite, fight in the green, stock the stall.
-import { createGame, startDay, advanceClock, addHeat, recordCatch, gearStats } from './game-state.js';
-import { DIFFICULTIES, SPOTS, TIMES, FRENZY_SECONDS, GEAR } from './world-data.js';
+import { createGame, startDay, advanceClock, addHeat, recordCatch, gearStats, advanceDay, seasonTotal } from './game-state.js';
+import { DIFFICULTIES, SPOTS, TIMES, FRENZY_SECONDS, GEAR, SEASON_DAYS, DERBY_TARGET_KG } from './world-data.js';
 import { pickSpecies, rollWeight, fishValue, spotForecast } from './bite-table.js';
 import { speciesById } from './species-data.js';
 import { startFight, updateFight, tensionZone } from './fight.js';
 import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawSpeechBubble, panel, text } from './scene-art.js';
 import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, drawObjectiveBanner, drawNextStrip, pill } from './hud.js';
+import { roundRect } from './scene-art.js';
 import { drawTitle, drawLogBook, drawShop, drawHelp, drawLandedCard, drawDayEnd, drawPaused } from './panels.js';
 import { sfx, unlockAudio, setMuted } from './audio.js';
 import { clamp, lerp } from './rng.js';
@@ -50,13 +51,19 @@ function splashJuice(x, y, n = 7) {
   }
 }
 function frenzyCheck(started) {
-  if (started) { say(`SAMBAL FRENZY! ${FRENZY_SECONDS}s — double bites, rare x3!`, 3.2); sfx.frenzy(); burst(760, 470, '#ff7a2e', 42, 300); }
+  if (started) { say(`SAMBAL FRENZY #${state.frenzyCount}! ${FRENZY_SECONDS}s — double bites, rare x3!`, 3.2); sfx.frenzy(); burst(760, 470, '#ff7a2e', 42, 300); }
 }
 
 function beginDay() {
   startDay(state);
   state.phase = 'idle';
-  say(`Day ${state.day}: stock the stall — 12 fish before the bell!`, 3.4);
+  say(`Season ${state.season} · Day ${state.day}/${SEASON_DAYS}: stock the stall — 12 fish before the bell!`, 3.4);
+}
+// Bank the finished day into the season (rolling over after day 7), then start.
+function nextDay() {
+  const rolled = advanceDay(state) === 'season';
+  beginDay();
+  if (rolled) say(`New season ${state.season}! Day 1/${SEASON_DAYS} — derby resets, beat ${DERBY_TARGET_KG.toFixed(2)}kg!`, 3.6);
 }
 
 function releaseCast() {
@@ -111,7 +118,9 @@ function endFight(result) {
     state.phase = 'landed';
     sfx.splash(); sfx.coin();
     burst(560, 470, '#ffd94d', 36, 280);
-    if (outcome.stockGoalHit) say('Stall stocked! 12 fish — keep chasing day-worth!', 3.4);
+    if (outcome.derbyJustWon) say(`DERBY WON! ${fight.sp.name} ${fight.kg.toFixed(2)}kg beats ${DERBY_TARGET_KG.toFixed(2)}kg!`, 3.6);
+    else if (outcome.isHeaviest) say(`Heaviest this season: ${fight.sp.name} ${fight.kg.toFixed(2)}kg — derby target ${DERBY_TARGET_KG.toFixed(2)}kg!`, 3.2);
+    else if (outcome.stockGoalHit) say('Stall stocked! 12 fish — keep chasing day-worth!', 3.4);
     frenzyCheck(outcome.frenzyStarted);
   } else {
     state.combo = 0;
@@ -139,7 +148,7 @@ function pressAction() {
     case 'bite': hookFish(); break;
     case 'fight': ui.reeling = true; break;
     case 'landed': state.landed = null; state.phase = 'idle'; break;
-    case 'dayend': state.day += 1; beginDay(); break;
+    case 'dayend': nextDay(); break;
     default: break;
   }
 }
@@ -173,7 +182,7 @@ function handleHit(action) {
   else if (action === 'log') state.panel = state.panel === 'log' ? null : 'log';
   else if (action === 'help') state.panel = state.panel === 'help' ? null : 'help';
   else if (action === 'close-panel') state.panel = null;
-  else if (action === 'next-day') { state.day += 1; beginDay(); }
+  else if (action === 'next-day') nextDay();
 }
 
 window.addEventListener('keydown', (e) => {
@@ -389,9 +398,12 @@ function render() {
   }
   if (state.frenzyLeft > 0 && state.phase !== 'title') {
     // peak-moment banner: the signature event, huge, with its counter and math
-    panel(ctx, 352, 136, 576, 64, 'rgba(224,46,30,0.96)');
-    text(ctx, `FEEDING FRENZY ${Math.ceil(state.frenzyLeft)}s`, 640, 164, 34, '#ffffff', 'center', 900);
-    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 640, 190, 16.5, '#ffe9a8', 'center', 900);
+    panel(ctx, 352, 134, 576, 68, 'rgba(224,46,30,0.96)');
+    text(ctx, `FEEDING FRENZY #${state.frenzyCount}`, 604, 160, 33, '#ffffff', 'center', 900);
+    text(ctx, 'bites x2 · rare species x3 · RAJA GURAME surfaces!', 604, 188, 16.5, '#ffe9a8', 'center', 900);
+    roundRect(ctx, 826, 143, 88, 50, 12); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
+    text(ctx, `${Math.ceil(state.frenzyLeft)}s`, 870, 169, 38, '#e02e1e', 'center', 900);
   } else if (fight && state.phase === 'fight' && fight.sp.id === 'raja') {
     panel(ctx, 392, 136, 496, 62, 'rgba(146,96,10,0.96)');
     text(ctx, `RAJA GURAME ${fight.kg.toFixed(2)}kg — BOSS!`, 640, 168, 28, '#ffffff', 'center', 900);
@@ -429,6 +441,16 @@ resize();
 function seedLog(entries) {
   for (const [id, count, bestKg] of entries) state.log[id] = { count, bestKg };
 }
+// Season state a real day-3 morning would carry: two banked days, quests done
+// on them, frenzies so far, and the derby's heaviest landed fish.
+function seedSeason(day, banked, ordersDone, frenzies, heaviestKg, heaviestName) {
+  state.day = day; state.season = 1; state.seasonBanked = banked;
+  state.seasonOrdersDone = ordersDone; state.seasonStars = day - 1;
+  state.seasonCatches = (day - 1) * 11;
+  state.frenzyCount = frenzies; state.dayFrenzyCount = frenzies > 0 ? 1 : 0;
+  state.heaviest = heaviestKg ? { kg: heaviestKg, name: heaviestName } : null;
+  state.derbyWon = heaviestKg > DERBY_TARGET_KG;
+}
 function setupShot(name) {
   frozen = true;
   state.t = 12.3;
@@ -441,6 +463,7 @@ function setupShot(name) {
     state.dayWorth = 812; state.gold = 438; state.score = 1960;
     state.combo = 5; state.frenzyLeft = 16; state.heat = 0;
     state.gearTier = { rod: 1, line: 1, bait: 1, lure: 1 };
+    seedSeason(3, 1540, 4, 3, 3.8, 'Toman');
     seedLog([['lele', 5, 1.3], ['nila', 6, 1.2], ['gurame', 3, 2.86], ['bandeng', 4, 1.62], ['gabus', 3, 2.2], ['toman', 1, 3.8]]);
     state.orders[0] = { vendor: 'Bu Sari', speciesId: 'nila', name: 'Nila', need: 3, have: 2, bonus: 120, done: false, deadline: 2 };
     state.orders[1] = { vendor: 'Pak Haji', speciesId: 'gurame', name: 'Gurame', need: 2, have: 1, bonus: 150, done: false, deadline: 3 };
@@ -454,6 +477,7 @@ function setupShot(name) {
     state.time = 2; state.weather = 'sunny';
     state.dayCatches = 11; state.catches = 47; state.stock = 11;
     state.dayWorth = 764; state.gold = 512; state.score = 2380; state.heat = 6; state.combo = 2;
+    seedSeason(3, 1540, 4, 2, 3.8, 'Toman');
     seedLog([['lele', 6, 1.44], ['nila', 7, 1.28], ['gurame', 3, 2.86], ['bandeng', 4, 1.62], ['belut', 2, 0.94],
       ['gabus', 2, 2.1], ['patin', 3, 2.64], ['koi', 1, 1.72], ['mas', 5, 1.66], ['mujair', 4, 0.88],
       ['tawes', 3, 0.74], ['sepat', 2, 0.24], ['betok', 1, 0.42], ['baung', 1, 2.2], ['cupang', 1, 0.1],
@@ -462,6 +486,7 @@ function setupShot(name) {
   } else if (name === 'shop') {
     state.time = 1; state.weather = 'sunny';
     state.gold = 640; state.dayWorth = 486; state.stock = 7; state.dayCatches = 7; state.score = 1240;
+    seedSeason(2, 812, 2, 1, 2.86, 'Gurame');
     state.gearTier = { rod: 1, line: 0, bait: 1, lure: 0 };
     state.panel = 'shop'; state.phase = 'idle';
   } else if (name === 'frenzy') {
@@ -470,6 +495,7 @@ function setupShot(name) {
     state.dayWorth = 812; state.gold = 438; state.score = 1960;
     state.combo = 5; state.frenzyLeft = 14; state.heat = 0;
     state.gearTier = { rod: 1, line: 1, bait: 1, lure: 1 };
+    seedSeason(3, 1540, 4, 3, 3.8, 'Toman');
     state.orders[0] = { vendor: 'Bu Sari', speciesId: 'nila', name: 'Nila', need: 3, have: 2, bonus: 120, done: false, deadline: 2 };
     state.orders[1] = { vendor: 'Pak Haji', speciesId: 'gurame', name: 'Gurame', need: 2, have: 1, bonus: 150, done: false, deadline: 3 };
     state.orders[2] = { vendor: 'Mbak Rina', speciesId: 'bandeng', name: 'Bandeng', need: 2, have: 2, bonus: 90, done: true, deadline: 1 };
@@ -510,6 +536,9 @@ window.__mimi = {
     gold: state.gold, dayWorth: state.dayWorth, stock: state.stock, heat: state.heat,
     frenzyLeft: state.frenzyLeft, score: state.score, spot: state.spot, time: state.time,
     weather: state.weather, logFound: Object.keys(state.log).length, combo: state.combo,
+    day: state.day, season: state.season, seasonTotal: seasonTotal(state),
+    seasonBanked: state.seasonBanked, frenzyCount: state.frenzyCount,
+    heaviest: state.heaviest, derbyWon: state.derbyWon, derbyTargetKg: DERBY_TARGET_KG,
     comboMul: +(1 + state.combo * 0.25).toFixed(2),
     rarePct: Math.round(spotForecast(state.spot, state.time, state.weather, gearStats(state), state.frenzyLeft > 0).rarePct),
     nextRarePct: Math.round(spotForecast(state.spot, (state.time + 1) % 4, state.weather, gearStats(state), state.frenzyLeft > 0).rarePct),
