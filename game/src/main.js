@@ -5,8 +5,8 @@ import { DIFFICULTIES, SPOTS, TIMES, FRENZY_SECONDS, GEAR, SEASON_DAYS, DERBY_TA
 import { pickSpecies, rollWeight, fishValue, spotForecast } from './bite-table.js';
 import { speciesById } from './species-data.js';
 import { startFight, updateFight, tensionZone } from './fight.js';
-import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawSpeechBubble, panel, text } from './scene-art.js';
-import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, drawObjectiveBanner, drawNextStrip, pill } from './hud.js';
+import { drawSkyAndMarket, drawWater, drawDock, drawMimi, drawFish, drawShadow, drawSplash, drawBigSplash, drawSpeechBubble, panel, text } from './scene-art.js';
+import { drawTopBar, drawForecastPanel, drawLedgerPanel, drawBottomBar, drawObjectiveBanner, drawNextStrip, drawRareBadge, tomorrowForecast, pill } from './hud.js';
 import { roundRect } from './scene-art.js';
 import { drawTitle, drawLogBook, drawShop, drawHelp, drawLandedCard, drawDayEnd, drawPaused } from './panels.js';
 import { sfx, unlockAudio, setMuted } from './audio.js';
@@ -362,9 +362,10 @@ function render() {
   } else if (state.phase === 'fight' && fight) {
     const size = clamp(88 + fight.kg * 26, 92, 250);
     const jumping = fight.jump < -14;
-    drawSplash(ctx, fight.fishX, 530, t, fight.mode === 'run' || jumping);
-    drawLine(tip, fight.fishX + size * 0.42, fight.fishY - 4, fight.tension);
-    drawFish(ctx, fight.sp, fight.fishX, fight.fishY, size, -1, t, { tilt: jumping ? -0.4 : 0.05 });
+    if (jumping) drawBigSplash(ctx, fight.fishX, 534, t);
+    else drawSplash(ctx, fight.fishX, 530, t, fight.mode === 'run');
+    drawLine(tip, fight.fishX + size * 0.42, fight.fishY - (jumping ? 34 : 4), fight.tension);
+    drawFish(ctx, fight.sp, fight.fishX, fight.fishY, size, -1, t, { tilt: jumping ? -0.48 : 0.05 });
     if (fight.mode === 'run') pill(ctx, fight.fishX - 92, fight.fishY - 118, 'FISH RUNS — RELEASE!', '#ff3c1e', '#ffffff', 16);
     else if (fight.mode === 'tired') pill(ctx, fight.fishX - 74, fight.fishY - 118, 'TIRED — REEL!', '#1f7a4d', '#ffffff', 16);
   } else if (state.phase === 'idle' || state.phase === 'charging') {
@@ -392,6 +393,7 @@ function render() {
   if (state.phase !== 'title') {
     drawForecastPanel(ctx, state, hits);
     drawNextStrip(ctx, state);
+    drawRareBadge(ctx, state);
     drawLedgerPanel(ctx, state, hits);
     drawBottomBar(ctx, state, ui);
     drawObjectiveBanner(ctx, state);
@@ -470,7 +472,7 @@ function setupShot(name) {
     state.orders[2] = { vendor: 'Mbak Rina', speciesId: 'bandeng', name: 'Bandeng', need: 2, have: 2, bonus: 90, done: true, deadline: 1 };
     const sp = speciesById('raja');
     state.fight = startFight(sp, 7.8, 19, gearStats(state), DIFFICULTIES[1], state.rng);
-    Object.assign(state.fight, { distance: 6.8, stamina: 38, tension: 56, mode: 'tired', fishX: 818, fishY: 478, jump: -46, sweetTime: 2.4 });
+    Object.assign(state.fight, { distance: 6.8, stamina: 38, tension: 56, mode: 'tired', fishX: 818, fishY: 460, jump: -52, sweetTime: 2.4 });
     state.phase = 'fight'; ui.reeling = true;
     seedJuice(818, 528, '+PERFECT combo ×2.25', 552, 378);
   } else if (name === 'log') {
@@ -502,20 +504,20 @@ function setupShot(name) {
     seedLog([['lele', 5, 1.3], ['gabus', 3, 2.2], ['toman', 1, 3.8], ['belut', 2, 0.9]]);
     const sp = speciesById('raja');
     state.fight = startFight(sp, 8.6, 19, gearStats(state), DIFFICULTIES[1], state.rng);
-    Object.assign(state.fight, { distance: 12.6, stamina: 62, tension: 71, mode: 'run', fishX: 830, fishY: 468, jump: -58 });
+    Object.assign(state.fight, { distance: 12.6, stamina: 62, tension: 71, mode: 'run', fishX: 830, fishY: 454, jump: -58 });
     state.phase = 'fight';
     seedJuice(830, 528, '+PERFECT combo ×2.25', 648, 392);
   }
 }
 // Frozen-frame juice for screenshots: the same droplets/floater live play spawns.
 function seedJuice(x, y, label, fx = x - 46, fy = y - 168) {
-  for (let i = 0; i < 26; i++) {
-    const a = Math.PI + (i / 25) * Math.PI;
-    const d = 34 + ((i * 53) % 78);
+  for (let i = 0; i < 44; i++) {
+    const a = Math.PI + (i / 43) * Math.PI;
+    const d = 40 + ((i * 53) % 118);
     particles.push({
-      x: x + Math.cos(a) * d * 1.25, y: y + Math.sin(a) * d * 0.72,
+      x: x + Math.cos(a) * d * 1.45, y: y + Math.sin(a) * d * 0.95,
       vx: 0, vy: 0, life: 0.7, max: 0.7,
-      color: i % 3 ? '#ffffff' : '#bfeaff', r: 2.6 + (i % 4),
+      color: i % 3 ? '#ffffff' : '#bfeaff', r: 3 + (i % 5),
     });
   }
   floaters.push({ x: fx, y: fy, str: label, color: '#2ee66b', size: 25, life: 1.32, max: 1.5 });
@@ -542,6 +544,8 @@ window.__mimi = {
     comboMul: +(1 + state.combo * 0.25).toFixed(2),
     rarePct: Math.round(spotForecast(state.spot, state.time, state.weather, gearStats(state), state.frenzyLeft > 0).rarePct),
     nextRarePct: Math.round(spotForecast(state.spot, (state.time + 1) % 4, state.weather, gearStats(state), state.frenzyLeft > 0).rarePct),
+    tomorrow: (() => { const tm = tomorrowForecast(state); return { day: tm.day, weather: tm.weather,
+      bestSpot: tm.bestSpot, rarePct: Math.round(tm.rarePct), arrow: tm.arrow }; })(),
     fight: state.fight ? { sp: state.fight.sp.id, tension: Math.round(state.fight.tension),
       stamina: Math.round(state.fight.stamina), distance: +state.fight.distance.toFixed(1), mode: state.fight.mode } : null }),
 };

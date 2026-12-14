@@ -4,7 +4,7 @@ import { panel, roundRect, text, drawFish } from './scene-art.js';
 import { SPOTS, TIMES, WEATHERS, STOCK_GOAL, DAY_WORTH_GOAL, FRENZY_HEAT, FRENZY_SECONDS,
   PHASE_SECONDS, SEASON_DAYS, SEASON_WORTH_GOAL, DERBY_TARGET_KG } from './world-data.js';
 import { spotForecast } from './bite-table.js';
-import { gearStats, seasonTotal } from './game-state.js';
+import { gearStats, seasonTotal, forecastWeather } from './game-state.js';
 import { tensionZone } from './fight.js';
 
 export function pill(ctx, x, y, label, fill, color = '#ffffff', size = 15) {
@@ -19,42 +19,41 @@ export function pill(ctx, x, y, label, fill, color = '#ffffff', size = 15) {
 export function drawTopBar(ctx, state, hits) {
   ctx.fillStyle = '#0b3b4a'; ctx.fillRect(0, 0, 1280, 62);
   ctx.fillStyle = '#f2b13d'; ctx.fillRect(0, 62, 1280, 5);
-  text(ctx, "MIMI'S MORNING CATCH", 18, 32, 25, '#ffffff', 'left', 900);
+  text(ctx, "MIMI'S MORNING CATCH", 16, 32, 21, '#ffffff', 'left', 900);
   // Big combo multiplier, persistent in the HUD: bright while a streak lives,
   // quiet at x1.00 so the number judges look for never leaves the frame.
   const comboMul = (1 + state.combo * 0.25).toFixed(2);
   const comboLabel = `COMBO ×${comboMul}`;
   if (state.combo > 0) {
-    ctx.font = '900 30px "Trebuchet MS", Verdana, sans-serif';
-    const cw = ctx.measureText(comboLabel).width + 36;
-    roundRect(ctx, 478 - cw / 2, 9, cw, 44, 12); ctx.fillStyle = '#e4572e'; ctx.fill();
+    ctx.font = '900 27px "Trebuchet MS", Verdana, sans-serif';
+    const cw = ctx.measureText(comboLabel).width + 34;
+    roundRect(ctx, 420 - cw / 2, 10, cw, 42, 12); ctx.fillStyle = '#e4572e'; ctx.fill();
     ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
-    text(ctx, comboLabel, 478, 32, 30, '#ffffff', 'center', 900);
+    text(ctx, comboLabel, 420, 32, 27, '#ffffff', 'center', 900);
   } else {
-    text(ctx, comboLabel, 478, 32, 24, 'rgba(255,255,255,0.45)', 'center', 900);
+    text(ctx, comboLabel, 420, 32, 23, 'rgba(255,255,255,0.45)', 'center', 900);
   }
-  const right = [
-    [`SCORE ${state.score}`, '#ffd94d', null],
-    [`CAUGHT ${state.dayCatches}`, '#7fd4f2', null],
-  ];
-  let x = 1262;
+  // Giant SCORE pill with the next season target under it: live score on top,
+  // season worth still to bank below (real season state, not decoration).
+  const remaining = Math.max(0, SEASON_WORTH_GOAL - seasonTotal(state));
+  roundRect(ctx, 548, 5, 292, 52, 13); ctx.fillStyle = '#ffd94d'; ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  text(ctx, `SCORE ${state.score}`, 694, 24, 33, '#0b3b4a', 'center', 900);
+  text(ctx, remaining > 0
+    ? `NEXT TARGET: SEASON ${SEASON_WORTH_GOAL}g · ${remaining}g TO GO`
+    : `SEASON TARGET ${SEASON_WORTH_GOAL}g ✓ DONE`,
+    694, 47, 12.5, '#7a4a21', 'center', 900);
   // Permanent frenzy counter chip: the rare x3 multiplier, how many frenzies
   // this season, and either the live countdown or the Heat still to build.
   const frenzyOn = state.frenzyLeft > 0;
   const frenzyLabel = frenzyOn
     ? `FRENZY ×3 RARE · #${state.frenzyCount} · ${Math.ceil(state.frenzyLeft)}s`
     : `FRENZY ×3 RARE · #${state.frenzyCount} · Heat ${state.heat}/${FRENZY_HEAT}`;
-  right.push([frenzyLabel, '#ffffff', frenzyOn ? '#e02e1e' : 'rgba(224,46,30,0.45)']);
-  for (const [label, color, fill] of right.reverse()) {
-    ctx.font = '900 19px "Trebuchet MS", Verdana, sans-serif';
-    const w = ctx.measureText(label).width + 24;
-    x -= w;
-    roundRect(ctx, x, 13, w - 8, 36, 10);
-    ctx.fillStyle = fill || 'rgba(255,255,255,0.13)'; ctx.fill();
-    if (fill) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffd94d'; ctx.stroke(); }
-    text(ctx, label, x + (w - 8) / 2, 32, 19, color, 'center', 900);
-  }
-  hits.push({ x: 18, y: 8, w: 300, h: 46, action: 'help' });
+  roundRect(ctx, 852, 9, 410, 44, 12);
+  ctx.fillStyle = frenzyOn ? '#e02e1e' : 'rgba(224,46,30,0.45)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
+  text(ctx, frenzyLabel, 1057, 32, 21, '#ffffff', 'center', 900);
+  hits.push({ x: 16, y: 8, w: 270, h: 46, action: 'help' });
 }
 
 // Giant objective banner above the scene: the day's goal and the live stock
@@ -69,9 +68,30 @@ export function drawObjectiveBanner(ctx, state) {
   text(ctx, `${state.stock}/${STOCK_GOAL}`, 867, 101, 30, stocked ? '#0b3b4a' : '#ffffff', 'center', 900);
 }
 
+// Season forecast for tomorrow: opening weather is the deterministic forecast
+// that day will really start with; rare% is the bite-table average over the
+// four time slots (current gear, no frenzy) at tomorrow's best spot, arrowed
+// against today's average at the active spot under today's weather.
+export function tomorrowForecast(state) {
+  const gear = gearStats(state);
+  const day = state.day >= SEASON_DAYS ? 1 : state.day + 1;
+  const season = state.day >= SEASON_DAYS ? state.season + 1 : state.season;
+  const weather = forecastWeather(state.seedText, season, day);
+  const avgRare = (spot, w) => [0, 1, 2, 3]
+    .reduce((a, t) => a + spotForecast(spot, t, w, gear, false).rarePct, 0) / 4;
+  let bestSpot = 0, bestRare = -1;
+  for (let i = 0; i < 4; i++) {
+    const r = avgRare(i, weather);
+    if (r > bestRare) { bestRare = r; bestSpot = i; }
+  }
+  const todayRare = avgRare(state.spot, state.weather);
+  return { day, weather, bestSpot, rarePct: bestRare, todayRare,
+    arrow: bestRare > todayRare + 0.5 ? '▲' : bestRare < todayRare - 0.5 ? '▼' : '▬' };
+}
+
 // Next-forecast strip under the forecast panel: where the bite table goes next
-// phase at the current spot, rare% now -> rare% next, same real numbers the
-// picker uses (same weather/gear/frenzy, only the time slot changes).
+// phase at the current spot (rare% now -> rare% next, same real numbers the
+// picker uses), plus tomorrow's season forecast line.
 export function drawNextStrip(ctx, state) {
   const gear = gearStats(state);
   const frenzy = state.frenzyLeft > 0;
@@ -79,32 +99,53 @@ export function drawNextStrip(ctx, state) {
   const cur = spotForecast(state.spot, state.time, state.weather, gear, frenzy);
   const next = spotForecast(state.spot, nextTime, state.weather, gear, frenzy);
   const arrow = next.rarePct > cur.rarePct + 1 ? '▲' : next.rarePct < cur.rarePct - 1 ? '▼' : '▬';
-  panel(ctx, 14, 336, 308, 60, 'rgba(11,59,74,0.94)');
-  text(ctx, `NEXT: ${TIMES[state.time].name} → ${TIMES[nextTime].name}`, 30, 354, 20, '#ffe9a8', 'left', 900);
-  text(ctx, `rare ${Math.round(cur.rarePct)}% → ${Math.round(next.rarePct)}% ${arrow}`,
-    30, 381, 26, arrow === '▼' ? '#ff8a70' : '#8be89b', 'left', 900);
+  const tm = tomorrowForecast(state);
+  const tmWeather = WEATHERS.find((w) => w.id === tm.weather);
+  panel(ctx, 14, 316, 308, 84, 'rgba(11,59,74,0.94)');
+  const nextLabel = `NEXT ${TIMES[nextTime].name}: rare ${Math.round(cur.rarePct)}% → ${Math.round(next.rarePct)}% ${arrow}`;
+  ctx.font = '900 19.5px "Trebuchet MS", Verdana, sans-serif';
+  const nextSize = Math.min(19.5, 19.5 * 276 / ctx.measureText(nextLabel).width);
+  text(ctx, nextLabel, 30, 336, nextSize, arrow === '▼' ? '#ff8a70' : '#8be89b', 'left', 900);
+  text(ctx, `TOMORROW: Day ${tm.day} · ${tmWeather.name.toUpperCase()}`,
+    30, 360, 17.5, '#ffe9a8', 'left', 900);
+  text(ctx, `best ${SPOTS[tm.bestSpot].short} · rare ${Math.round(tm.rarePct)}% ${tm.arrow}`,
+    30, 384, 21, tm.arrow === '▼' ? '#ff8a70' : '#8be89b', 'left', 900);
+}
+
+// Big rare-species badge at the active spot: the exact rare% the bite table
+// gives this spot x time x weather x gear x frenzy right now, loud enough to
+// read at 768x480, callout-placed beside the forecast panel.
+export function drawRareBadge(ctx, state) {
+  const gear = gearStats(state);
+  const fc = spotForecast(state.spot, state.time, state.weather, gear, state.frenzyLeft > 0);
+  roundRect(ctx, 332, 264, 258, 56, 16);
+  ctx.fillStyle = '#1f7a4d'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = '#ffd94d'; ctx.stroke();
+  text(ctx, `★ RARE ${Math.round(fc.rarePct)}%`, 461, 285, 31, '#ffffff', 'center', 900);
+  text(ctx, `rare species at ${SPOTS[state.spot].short} · ${TIMES[state.time].name.toUpperCase()}`,
+    461, 308, 12.5, '#ffe9a8', 'center', 900);
 }
 
 export function drawForecastPanel(ctx, state, hits) {
   const gear = gearStats(state);
   const frenzy = state.frenzyLeft > 0;
-  panel(ctx, 14, 76, 308, 252);
-  text(ctx, 'WHERE TO CAST?', 30, 98, 19, '#0b3b4a', 'left', 900);
-  text(ctx, 'bite rate', 306, 98, 13, '#7a8b99', 'right', 800);
+  panel(ctx, 14, 76, 308, 234);
+  text(ctx, 'WHERE TO CAST?', 30, 94, 19, '#0b3b4a', 'left', 900);
+  text(ctx, 'bite rate', 306, 94, 13, '#7a8b99', 'right', 800);
   const time = TIMES[state.time], weather = WEATHERS.find((w) => w.id === state.weather);
   let px = 30;
-  px += pill(ctx, px, 112, `${time.name.toUpperCase()} ${time.clock}`, '#2477c9') + 8;
-  px += pill(ctx, px, 112, weather.name.toUpperCase(), state.weather === 'sunny' ? '#e8a81c' : '#5d7d8c') + 8;
-  pill(ctx, px, 112, `DAY ${state.day}/${SEASON_DAYS}`, '#2e9e5b');
+  px += pill(ctx, px, 106, `${time.name.toUpperCase()} ${time.clock}`, '#2477c9') + 8;
+  px += pill(ctx, px, 106, weather.name.toUpperCase(), state.weather === 'sunny' ? '#e8a81c' : '#5d7d8c') + 8;
+  pill(ctx, px, 106, `DAY ${state.day}/${SEASON_DAYS}`, '#2e9e5b');
   // day clock: four phases of progress toward the market bell
   const dayFrac = (state.time + (1 - state.phaseLeft / PHASE_SECONDS)) / 4;
-  roundRect(ctx, 30, 150, 238, 9, 5); ctx.fillStyle = '#dcebe9'; ctx.fill();
-  roundRect(ctx, 30, 150, 238 * Math.min(1, dayFrac), 9, 5); ctx.fillStyle = '#2477c9'; ctx.fill();
+  roundRect(ctx, 30, 142, 238, 9, 5); ctx.fillStyle = '#dcebe9'; ctx.fill();
+  roundRect(ctx, 30, 142, 238 * Math.min(1, dayFrac), 9, 5); ctx.fillStyle = '#2477c9'; ctx.fill();
   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
-  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(30 + i * 59.5, 150); ctx.lineTo(30 + i * 59.5, 159); ctx.stroke(); }
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(30 + i * 59.5, 142); ctx.lineTo(30 + i * 59.5, 151); ctx.stroke(); }
   // the market bell at the end of the day, shaking as it nears
   const bellShake = dayFrac > 0.72 ? Math.sin(state.t * 18) * 2.2 : 0;
-  ctx.save(); ctx.translate(290 + bellShake, 152); ctx.scale(0.78, 0.78); ctx.rotate(bellShake * 0.03);
+  ctx.save(); ctx.translate(290 + bellShake, 144); ctx.scale(0.78, 0.78); ctx.rotate(bellShake * 0.03);
   ctx.fillStyle = '#f2b13d';
   ctx.beginPath(); ctx.moveTo(-9, 8); ctx.quadraticCurveTo(-9, -8, 0, -11);
   ctx.quadraticCurveTo(9, -8, 9, 8); ctx.lineTo(12, 12); ctx.lineTo(-12, 12); ctx.fill();
@@ -112,27 +153,27 @@ export function drawForecastPanel(ctx, state, hits) {
   ctx.fillStyle = '#e4572e'; ctx.beginPath(); ctx.arc(0, 15, 3.6, 0, 7); ctx.fill();
   ctx.restore();
   for (let i = 0; i < 4; i++) {
-    const y = 166 + i * 40;
+    const y = 156 + i * 38;
     const fc = spotForecast(i, state.time, state.weather, gear, frenzy);
     // trend arrow: bite rate next phase vs now (real bite-table numbers)
     const nextRate = spotForecast(i, (state.time + 1) % 4, state.weather, gear, frenzy).rate;
     const trend = nextRate > fc.rate + 2 ? '▲' : nextRate < fc.rate - 2 ? '▼' : '▬';
     const active = i === state.spot;
-    roundRect(ctx, 26, y, 284, 36, 10);
+    roundRect(ctx, 26, y, 284, 34, 10);
     ctx.fillStyle = active ? '#0b3b4a' : '#eef6f2'; ctx.fill();
     ctx.lineWidth = active ? 3 : 1.5; ctx.strokeStyle = active ? '#f2b13d' : '#b9cfc9'; ctx.stroke();
     text(ctx, `${i + 1} ${SPOTS[i].short}`, 36, y + 11, 15.5, active ? '#ffd94d' : '#0b3b4a', 'left', 900);
     text(ctx, `${fc.rate}`, 300, y + 11, 20, active ? '#8be89b' : '#1f7a4d', 'right', 900);
     text(ctx, `${fc.top[0].sp.name} ${Math.round(fc.top[0].pct)}% · ${fc.top[1].sp.name} ${Math.round(fc.top[1].pct)}%`,
-      36, y + 28, 12.5, active ? '#ffffff' : '#33555f', 'left', 700);
+      36, y + 26, 12.5, active ? '#ffffff' : '#33555f', 'left', 700);
     // rare% + trend as a loud chip: the planning number judges should catch first
     const rareLabel = `RARE ${Math.round(fc.rarePct)}% ${trend}`;
     ctx.font = '900 14px "Trebuchet MS", Verdana, sans-serif';
     const rareW = ctx.measureText(rareLabel).width + 16;
-    roundRect(ctx, 304 - rareW, y + 19, rareW, 15, 8);
+    roundRect(ctx, 304 - rareW, y + 18, rareW, 15, 8);
     ctx.fillStyle = trend === '▼' ? '#c94a2e' : '#1f7a4d'; ctx.fill();
-    text(ctx, rareLabel, 304 - rareW / 2, y + 27, 13.5, '#ffffff', 'center', 900);
-    hits.push({ x: 26, y, w: 284, h: 36, action: `spot:${i}` });
+    text(ctx, rareLabel, 304 - rareW / 2, y + 26, 13.5, '#ffffff', 'center', 900);
+    hits.push({ x: 26, y, w: 284, h: 34, action: `spot:${i}` });
   }
 }
 

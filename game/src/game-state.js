@@ -45,9 +45,19 @@ export function createGame(seedText, difficultyIndex) {
   return state;
 }
 
+// Tomorrow's opening weather is a deterministic forecast: hashed from seed +
+// season + day, shown on the TOMORROW strip today, and actually used as that
+// day's opening weather when it starts (mid-day changes still roll on the rng).
+export function forecastWeather(seedText, season, day) {
+  const s = `${seedText}:${season}:${day}`;
+  let h = 2166136261;
+  for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return ['sunny', 'sunny', 'drizzle', 'windy'][h % 4];
+}
+
 export function startDay(state) {
   state.time = 0;
-  state.weather = state.rng.pick(['sunny', 'sunny', 'drizzle', 'windy']);
+  state.weather = forecastWeather(state.seedText, state.season, state.day);
   state.phaseLeft = PHASE_SECONDS;
   state.dayCatches = 0; state.dayWorth = 0; state.stock = 0;
   state.heat = 0; state.frenzyLeft = 0; state.combo = 0; state.dayFrenzyCount = 0;

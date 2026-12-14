@@ -516,3 +516,41 @@ export function drawSplash(ctx, x, y, t, big = false) {
   }
   ctx.restore();
 }
+
+// Big leaping-fish splash: wide foam rings, a crown of droplets arcing high
+// off the waterline, and foam blobs at the base. Deterministic in t so a
+// frozen screenshot frame and live play draw the same splash.
+export function drawBigSplash(ctx, x, y, t) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    ctx.lineWidth = 5 - i * 0.8;
+    const r = 74 + i * 42 + Math.sin(t * 7 + i * 1.7) * 6;
+    ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.27, 0, 0, 7); ctx.stroke();
+  }
+  // foam base
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  for (let i = 0; i < 15; i++) {
+    const fx = -118 + i * 17 + ((i * 29) % 9);
+    const fr = 9 + ((i * 37) % 11);
+    ctx.beginPath(); ctx.ellipse(fx, 2 - ((i * 23) % 7), fr, fr * 0.42, 0, 0, 7); ctx.fill();
+  }
+  // crown droplets: two arcs, tall in the middle, falling at the edges
+  for (let i = 0; i < 34; i++) {
+    const u = i / 33;
+    const dx = (u - 0.5) * 300;
+    const lift = Math.sin(u * Math.PI) * 118 + ((i * 41) % 26);
+    const bob = Math.sin(t * 9 + i * 2.3) * 5;
+    ctx.fillStyle = i % 3 ? '#ffffff' : '#bfeaff';
+    ctx.beginPath(); ctx.arc(dx, -lift + bob, 3.4 + ((i * 31) % 4), 0, 7); ctx.fill();
+  }
+  // spray streaks
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8, dx = (u - 0.5) * 240;
+    const lift = Math.sin(u * Math.PI) * 92 + 18;
+    ctx.beginPath(); ctx.moveTo(dx * 0.82, -6);
+    ctx.quadraticCurveTo(dx, -lift * 0.7, dx * 1.12, -lift); ctx.stroke();
+  }
+  ctx.restore();
+}

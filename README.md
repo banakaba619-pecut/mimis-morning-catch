@@ -20,10 +20,16 @@ landed fish each season against a 7.80kg target.
 - **Fight** — hold SPACE to reel inside the green tension sweet zone; release when the
   fish runs and the line turns red. Too much tension snaps, too slack shakes free.
 - **Plan** — keys 1–4 change spot (Market Pond, Old Dock, River Bend, Mangrove Edge).
-  Forecast chips show the real bite table for spot × time × weather, and the NEXT
-  strip previews the next time slot's rare% at your spot (rare now → rare next).
-  The objective banner tracks live stock (x/12) and the top bar shows your combo
-  multiplier (perfect hooks build it, +0.25 each).
+  Forecast chips show the real bite table for spot × time × weather, the NEXT
+  strip previews the next time slot's rare% at your spot (rare now → rare next),
+  and a big RARE badge shows the exact rare-species % at your active spot.
+  The TOMORROW strip forecasts the next day of the season: its opening weather
+  (a deterministic forecast that day really starts with) and tomorrow's best
+  spot by average rare% over the four time slots. The objective banner tracks
+  live stock (x/12); the top bar shows a giant SCORE with the next season
+  target (4500g, grams still to go) and your combo multiplier (perfect hooks
+  build it, +0.25 each). Hooked fish leap clear of the water with a big splash
+  when they run.
 - **Sambal Meter** — perfect casts, hooks and green reels build Heat. At 10 Heat:
   FEEDING FRENZY for 20s — double bites, rare species ×3, the Raja surfaces.
 - **Stall** — stock 12 fish, fill 3 vendor quests (big x/y badges on the quest
